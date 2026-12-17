@@ -245,44 +245,64 @@ export class CoastalAtmosphere {
 
   _initClouds() {
     this.cloudsGroup = new THREE.Group();
-    this.cloudMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.95,
-      metalness: 0.0,
-      transparent: true,
-      opacity: 0.82,
-    });
-    const puffGeo = new THREE.IcosahedronGeometry(1.0, 1);
 
+    // Soft painted cumulus cloud texture with sunlit upper rim & wispy feathered edges
+    const cCanvas = document.createElement('canvas');
+    cCanvas.width = 256;
+    cCanvas.height = 128;
+    const ctx = cCanvas.getContext('2d');
+    const blobs = [
+      [128, 76, 68, 32, 0.42],
+      [78, 82, 54, 26, 0.34],
+      [178, 84, 52, 24, 0.32],
+      [108, 56, 46, 26, 0.48],
+      [148, 58, 42, 24, 0.44],
+      [128, 46, 34, 20, 0.50],
+    ];
+    for (const [bx, by, rx, ry, a] of blobs) {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.scale(1, ry / rx);
+      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
+      g.addColorStop(0, `rgba(255, 252, 248, ${a})`);
+      g.addColorStop(0.55, `rgba(255, 245, 236, ${a * 0.42})`);
+      g.addColorStop(1, 'rgba(255, 245, 236, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    const cloudTex = new THREE.CanvasTexture(cCanvas);
+
+    this.cloudMat = new THREE.MeshBasicMaterial({
+      map: cloudTex,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    const planeGeo = new THREE.PlaneGeometry(1, 0.5);
     this.clouds = [];
     const cloudDefs = [
-      { angle: 0.4, dist: 58, y: 21, scale: 3.4, speed: 0.008 },
-      { angle: 1.5, dist: 66, y: 24, scale: 4.1, speed: 0.006 },
-      { angle: 2.7, dist: 54, y: 19, scale: 3.0, speed: 0.009 },
-      { angle: 3.8, dist: 64, y: 23, scale: 3.8, speed: 0.007 },
-      { angle: 5.0, dist: 60, y: 22, scale: 3.5, speed: 0.0075 },
-      { angle: 5.9, dist: 72, y: 26, scale: 4.4, speed: 0.0055 },
+      { angle: 0.35, dist: 88, y: 20, w: 38, h: 24, speed: 0.0055 },
+      { angle: 1.25, dist: 96, y: 25, w: 46, h: 28, speed: 0.0042 },
+      { angle: 2.25, dist: 82, y: 18, w: 34, h: 22, speed: 0.0062 },
+      { angle: 3.15, dist: 94, y: 23, w: 44, h: 26, speed: 0.0048 },
+      { angle: 4.10, dist: 86, y: 21, w: 36, h: 22, speed: 0.0058 },
+      { angle: 5.05, dist: 102, y: 27, w: 50, h: 30, speed: 0.0038 },
+      { angle: 5.80, dist: 84, y: 19, w: 32, h: 20, speed: 0.0064 },
     ];
 
     for (const def of cloudDefs) {
-      const g = new THREE.Group();
-      const puffs = [
-        [0, 0, 0, 1.4, 0.72, 1.1],
-        [1.15, -0.1, 0.2, 1.0, 0.58, 0.9],
-        [-1.1, -0.12, -0.15, 1.05, 0.6, 0.88],
-        [0.45, 0.35, -0.2, 0.85, 0.55, 0.85],
-      ];
-      for (const [px, py, pz, sx, sy, sz] of puffs) {
-        const m = new THREE.Mesh(puffGeo, this.cloudMat);
-        m.position.set(px, py, pz);
-        m.scale.set(sx, sy, sz);
-        g.add(m);
-      }
-      g.scale.setScalar(def.scale);
-      g.position.set(Math.cos(def.angle) * def.dist, def.y, Math.sin(def.angle) * def.dist);
-      g.lookAt(0, def.y, 0);
-      this.cloudsGroup.add(g);
-      this.clouds.push({ group: g, ...def });
+      const m = new THREE.Mesh(planeGeo, this.cloudMat);
+      m.scale.set(def.w, def.h, 1);
+      m.position.set(Math.cos(def.angle) * def.dist, def.y, Math.sin(def.angle) * def.dist);
+      m.lookAt(0, def.y * 0.55, 0);
+      this.cloudsGroup.add(m);
+      this.clouds.push({ group: m, ...def });
     }
     this.scene.add(this.cloudsGroup);
   }
@@ -318,7 +338,7 @@ export class CoastalAtmosphere {
     this.skyUniforms.uStarAlpha.value = c.starAlpha;
 
     this.cloudMat.color.copy(c.cloudColor);
-    this.cloudMat.opacity = 0.82 - c.nightFactor * 0.45;
+    this.cloudMat.opacity = 0.62 - c.nightFactor * 0.32;
 
     this.ocean.uniforms.uShallowColor.value.copy(c.shallowWater);
     this.ocean.uniforms.uMidColor.value.copy(c.midWater);
