@@ -218,7 +218,7 @@ btnAudio.addEventListener('click', () => {
   const on = audio.toggle();
   btnAudio.classList.toggle('active', on);
   btnAudio.setAttribute('aria-pressed', String(on));
-  audioLabel.textContent = on ? 'ON' : 'OFF';
+  btnAudio.title = on ? 'Sound Effects On (M)' : 'Sound Effects Off (M)';
 });
 
 document.getElementById('btn-undo').addEventListener('click', () => {
