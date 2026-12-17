@@ -380,6 +380,7 @@ function animate() {
     renderer.shadowMap.needsUpdate = true;
   }
 
+  ocean.renderReflection(renderer, scene, camera);
   renderer.render(scene, camera);
 }
 

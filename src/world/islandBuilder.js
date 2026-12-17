@@ -308,78 +308,215 @@ export class IslandBuilder {
   }
 
   _initSailboats() {
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0xf4ece0, roughness: 0.65 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x3b6790, roughness: 0.6 });
+    // Sculpted double-curved Mediterranean sailboat hull (Pointed bow + flared sheer + tucked transom)
+    const hullGeo = this._createSculptedHullGeometry();
+    const deckGeo = this._createSculptedDeckGeometry();
+    const mainSailGeo = this._createBillowedSailGeometry(0.76, 1.38, -1);
+    const jibSailGeo = this._createBillowedSailGeometry(0.48, 1.06, 1);
+
+    const hullBaseMat = new THREE.MeshStandardMaterial({ color: 0xf6efe3, roughness: 0.48, metalness: 0.04 });
     const woodMat = this.mats.wood;
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xdab06a, roughness: 0.3, metalness: 0.72 });
     const sailMat = new THREE.MeshStandardMaterial({
-      color: 0xfff8ec,
-      roughness: 0.75,
+      color: 0xfff8ed,
+      emissive: 0xffd7a8,
+      emissiveIntensity: 0.06,
+      roughness: 0.72,
       side: THREE.DoubleSide,
     });
+    const wakeMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    const wakeGeo = new THREE.RingGeometry(0.42, 0.72, 18);
+    wakeGeo.rotateX(-Math.PI / 2);
+    wakeGeo.scale(0.85, 1, 1.75);
 
     const boatDefs = [
-      { x: 6.4, z: 4.9, rot: -0.75, scale: 0.96, phase: 0.0, color: 0xc9523b },
-      { x: -6.9, z: 5.8, rot: 0.85, scale: 0.9, phase: 2.1, color: 0x3b6790 },
-      { x: 8.2, z: -2.8, rot: -2.2, scale: 0.85, phase: 4.3, color: 0x4b8778 },
+      { orbitR: 7.4, angle: 0.72, speed: 0.042, scale: 0.94, phase: 0.0, color: 0xc9523b },
+      { orbitR: 8.6, angle: 2.38, speed: -0.034, scale: 0.88, phase: 2.1, color: 0x2f6089 },
+      { orbitR: 9.4, angle: -0.45, speed: 0.030, scale: 0.84, phase: 4.3, color: 0x418273 },
     ];
 
     for (const def of boatDefs) {
       const g = new THREE.Group();
-      // Tapered hull
-      const hullGeo = new THREE.BoxGeometry(0.56, 0.24, 1.38);
-      const hull = new THREE.Mesh(hullGeo, hullMat);
-      hull.position.y = 0.04;
+
+      const accentMat = new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.45, metalness: 0.06 });
+
+      // Curved hull + colored waterline sheer stripe
+      const hull = new THREE.Mesh(hullGeo, hullBaseMat);
       hull.castShadow = true;
+      hull.receiveShadow = true;
       g.add(hull);
 
-      const stripeMat = trimMat.clone();
-      stripeMat.color.setHex(def.color);
-      const bow = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.56, 4), stripeMat);
-      bow.rotation.x = Math.PI / 2;
-      bow.rotation.y = Math.PI / 4;
-      bow.position.set(0, 0.06, 0.88);
-      bow.castShadow = true;
-      g.add(bow);
+      const keelStripe = new THREE.Mesh(hullGeo, accentMat);
+      keelStripe.scale.set(1.015, 0.34, 1.004);
+      keelStripe.position.y = -0.03;
+      g.add(keelStripe);
 
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 1.18), woodMat);
-      deck.position.y = 0.16;
+      const deck = new THREE.Mesh(deckGeo, woodMat);
+      deck.position.y = 0.145;
+      deck.receiveShadow = true;
       g.add(deck);
 
-      // Mast
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 1.48, 6), woodMat);
-      mast.position.set(0, 0.88, 0.06);
+      // Cozy coachroof cabin + glowing warm portholes
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.56), hullBaseMat);
+      cabin.position.set(0, 0.21, -0.05);
+      cabin.castShadow = true;
+      g.add(cabin);
+
+      const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, 0.58), accentMat);
+      cabinRoof.position.set(0, 0.29, -0.05);
+      g.add(cabinRoof);
+
+      const portGeo = new THREE.BoxGeometry(0.34, 0.045, 0.1);
+      for (const pz of [-0.17, 0.04]) {
+        const port = new THREE.Mesh(portGeo, this.mats.windowGlass);
+        port.position.set(0, 0.21, pz);
+        g.add(port);
+      }
+
+      // Tapered wooden mast + horizontal boom + brass cap
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, 1.66, 8), woodMat);
+      mast.position.set(0, 0.96, 0.08);
       mast.castShadow = true;
       g.add(mast);
 
-      // Triangular Mainsail
-      const sailShape = new THREE.Shape();
-      sailShape.moveTo(0, 0);
-      sailShape.lineTo(0, 1.18);
-      sailShape.lineTo(-0.68, 0.08);
-      sailShape.closePath();
-      const sail = new THREE.Mesh(new THREE.ShapeGeometry(sailShape), sailMat);
-      sail.position.set(0.02, 0.34, 0.05);
-      sail.rotation.y = Math.PI / 2;
-      sail.castShadow = true;
-      g.add(sail);
+      const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.82, 6), woodMat);
+      boom.rotation.x = Math.PI / 2;
+      boom.position.set(0, 0.34, -0.32);
+      g.add(boom);
 
-      // Jib sail
-      const jibShape = new THREE.Shape();
-      jibShape.moveTo(0, 0);
-      jibShape.lineTo(0, 0.92);
-      jibShape.lineTo(0.45, 0.06);
-      jibShape.closePath();
-      const jib = new THREE.Mesh(new THREE.ShapeGeometry(jibShape), sailMat);
-      jib.position.set(-0.02, 0.32, 0.14);
-      jib.rotation.y = Math.PI / 2;
-      g.add(jib);
+      // Masthead pennant flag
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 3), accentMat);
+      flag.rotation.x = -Math.PI / 2;
+      flag.position.set(0, 1.76, -0.02);
+      g.add(flag);
 
-      g.position.set(def.x, -0.02, def.z);
-      g.rotation.y = def.rot;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), brassMat);
+      cap.position.set(0, 1.80, 0.08);
+      g.add(cap);
+
+      // Billowing cambered sails
+      const mainSail = new THREE.Mesh(mainSailGeo, sailMat);
+      mainSail.position.set(0, 0.35, 0.07);
+      mainSail.castShadow = true;
+      g.add(mainSail);
+
+      const jibSail = new THREE.Mesh(jibSailGeo, sailMat);
+      jibSail.position.set(0, 0.30, 0.14);
+      jibSail.castShadow = true;
+      g.add(jibSail);
+
+      // Subtle animated water wake collar
+      const wake = new THREE.Mesh(wakeGeo, wakeMat);
+      wake.position.set(0, 0.02, -0.1);
+      g.add(wake);
+
+      const sx = Math.cos(def.angle) * def.orbitR;
+      const sz = Math.sin(def.angle) * def.orbitR;
+      g.position.set(sx, 0.0, sz);
       g.scale.setScalar(def.scale);
       this.boatsGroup.add(g);
-      this.boats.push({ group: g, baseX: def.x, baseZ: def.z, baseRot: def.rot, phase: def.phase });
+      this.boats.push({
+        group: g,
+        wake,
+        flag,
+        orbitR: def.orbitR,
+        angle: def.angle,
+        speed: def.speed,
+        phase: def.phase,
+        baseX: sx,
+        baseZ: sz,
+      });
     }
+  }
+
+  _createSculptedHullGeometry() {
+    // Lofted cross-sections from stern (z = -0.74) to pointed bow (z = +0.92)
+    const sections = [
+      { z: -0.74, w: 0.16, yTop: 0.16, yBot: -0.06 },
+      { z: -0.45, w: 0.28, yTop: 0.14, yBot: -0.12 },
+      { z: 0.00, w: 0.33, yTop: 0.14, yBot: -0.14 },
+      { z: 0.42, w: 0.24, yTop: 0.16, yBot: -0.11 },
+      { z: 0.74, w: 0.09, yTop: 0.20, yBot: -0.04 },
+      { z: 0.94, w: 0.005, yTop: 0.24, yBot: 0.06 },
+    ];
+    const positions = [];
+    const ringPts = (s) => [
+      [-s.w, s.yTop, s.z],
+      [-s.w * 0.76, s.yBot * 0.65, s.z],
+      [0, s.yBot, s.z],
+      [s.w * 0.76, s.yBot * 0.65, s.z],
+      [s.w, s.yTop, s.z],
+    ];
+    const pushTri = (a, b, c) => {
+      positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    };
+    const rings = sections.map(ringPts);
+    for (let i = 0; i < rings.length - 1; i++) {
+      const r0 = rings[i];
+      const r1 = rings[i + 1];
+      for (let j = 0; j < r0.length - 1; j++) {
+        pushTri(r0[j], r1[j], r1[j + 1]);
+        pushTri(r0[j], r1[j + 1], r0[j + 1]);
+      }
+    }
+    // Stern transom cap
+    const s0 = rings[0];
+    pushTri(s0[0], s0[4], s0[2]);
+    pushTri(s0[0], s0[2], s0[1]);
+    pushTri(s0[2], s0[4], s0[3]);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  _createSculptedDeckGeometry() {
+    const shape = new THREE.Shape();
+    shape.moveTo(-0.15, -0.72);
+    shape.quadraticCurveTo(-0.34, 0.0, 0.0, 0.90);
+    shape.quadraticCurveTo(0.34, 0.0, 0.15, -0.72);
+    shape.closePath();
+    const geo = new THREE.ShapeGeometry(shape, 10);
+    geo.rotateX(-Math.PI / 2);
+    return geo;
+  }
+
+  _createBillowedSailGeometry(footLen, hoist, dirZ) {
+    // Subdivided curved sail with gentle wind belly
+    const segU = 6;
+    const segV = 8;
+    const positions = [];
+    const pt = (u, v) => {
+      const y = v * hoist;
+      const zLen = footLen * (1.0 - v * 0.92);
+      const z = u * zLen * dirZ;
+      const belly = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.13;
+      return [belly, y, z];
+    };
+    const pushTri = (a, b, c) => {
+      positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    };
+    for (let iv = 0; iv < segV; iv++) {
+      const v0 = iv / segV;
+      const v1 = (iv + 1) / segV;
+      for (let iu = 0; iu < segU; iu++) {
+        const u0 = iu / segU;
+        const u1 = (iu + 1) / segU;
+        const a = pt(u0, v0), b = pt(u1, v0), c = pt(u1, v1), d = pt(u0, v1);
+        pushTri(a, b, c);
+        pushTri(a, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.computeVertexNormals();
+    return geo;
   }
 
   spawnBurst(q, r, y, colorHex, isWater = false) {
@@ -877,13 +1014,29 @@ export class IslandBuilder {
       b.pivot.rotation.y += dt * b.speed;
     }
 
-    // 3) Gently bob sailboats on the coastal swell
+    // 3) Gently cruise sailboats around the harbor & rock softly on coastal swells
     for (const boat of this.boats) {
+      const a = boat.angle + elapsed * boat.speed;
+      const r = boat.orbitR + Math.sin(elapsed * 0.25 + boat.phase) * 0.35;
+      const bx = Math.cos(a) * r;
+      const bz = Math.sin(a) * r;
+      const vx = -Math.sin(a) * r * boat.speed;
+      const vz = Math.cos(a) * r * boat.speed;
+
       const p = elapsed * 1.25 + boat.phase;
-      boat.group.position.y = -0.02 + Math.sin(p) * 0.055;
-      boat.group.rotation.z = Math.sin(p * 0.85) * 0.065;
-      boat.group.rotation.x = Math.cos(p * 0.7) * 0.045;
-      boat.group.rotation.y = boat.baseRot + Math.sin(elapsed * 0.3 + boat.phase) * 0.08;
+      boat.group.position.set(bx, -0.01 + Math.sin(p) * 0.045, bz);
+      boat.group.rotation.order = 'YXZ';
+      boat.group.rotation.y = Math.atan2(vx, vz);
+      boat.group.rotation.z = (boat.speed > 0 ? -0.055 : 0.055) + Math.sin(p * 0.85) * 0.045;
+      boat.group.rotation.x = Math.cos(p * 0.7) * 0.038;
+
+      if (boat.flag) {
+        boat.flag.rotation.y = Math.sin(elapsed * 5.2 + boat.phase) * 0.18;
+      }
+      if (boat.wake) {
+        const pulse = 0.96 + Math.sin(elapsed * 2.4 + boat.phase) * 0.08;
+        boat.wake.scale.set(pulse, 1, pulse);
+      }
     }
 
     // 4) Update splash & plaster puff particles

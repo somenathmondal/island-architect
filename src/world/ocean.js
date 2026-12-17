@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import {
   HEX_RADIUS,
-  HEX_DIRS,
   BASIN_WORLD_RADIUS,
   worldToAxial,
   axialToWorld,
@@ -11,11 +10,78 @@ import {
 const SDF_SIZE = 128;
 const SDF_EXTENT = 17.5; // covers [-17.5, +17.5] in world X/Z
 
+/**
+ * Generates a tileable 256x256 multi-octave water normal map on an offscreen canvas
+ * (matches Water.js micro-ripple sparkle with zero external image fetches).
+ */
+function createProceduralWaterNormalMap(size = 256) {
+  const height = new Float32Array(size * size);
+  const twoPi = Math.PI * 2;
+
+  // Tileable multi-directional Gerstner/capillary wave sum (integer frequencies wrap seamlessly!)
+  const waves = [
+    [2, 1, 0.35, 0.4],
+    [-1, 3, 0.28, 1.1],
+    [3, -2, 0.22, 2.3],
+    [-4, -1, 0.18, 0.8],
+    [5, 3, 0.14, 1.9],
+    [-3, 6, 0.11, 3.1],
+    [7, -4, 0.08, 0.5],
+    [-6, -7, 0.06, 2.7],
+    [9, 5, 0.045, 1.4],
+    [-8, 9, 0.035, 4.0],
+  ];
+
+  for (let y = 0; y < size; y++) {
+    const v = (y / size) * twoPi;
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * twoPi;
+      let h = 0;
+      for (let i = 0; i < waves.length; i++) {
+        const [fx, fy, amp, ph] = waves[i];
+        h += Math.sin(u * fx + v * fy + ph) * amp;
+      }
+      height[y * size + x] = h;
+    }
+  }
+
+  const data = new Uint8Array(size * size * 4);
+  const strength = 2.6;
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const dx = (height[y * size + xp] - height[y * size + xm]) * strength;
+      const dy = (height[yp * size + x] - height[ym * size + x]) * strength;
+      const len = Math.hypot(dx, dy, 1.0);
+      const nx = -dx / len;
+      const ny = -dy / len;
+      const nz = 1.0 / len;
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class CoastalOcean {
   constructor(store) {
     this.store = store;
 
-    // 128x128 single-channel SDF texture storing distance to nearest y=0 stone foundation
+    // 128x128 SDF texture storing distance to nearest y=0 stone foundation
     this.sdfData = new Uint8Array(SDF_SIZE * SDF_SIZE * 4);
     this.sdfTexture = new THREE.DataTexture(this.sdfData, SDF_SIZE, SDF_SIZE, THREE.RGBAFormat);
     this.sdfTexture.minFilter = THREE.LinearFilter;
@@ -23,9 +89,25 @@ export class CoastalOcean {
     this.sdfTexture.wrapS = THREE.ClampToEdgeWrapping;
     this.sdfTexture.wrapT = THREE.ClampToEdgeWrapping;
 
+    // Real-time planar reflection render target (like Water.js in seashore-archviz!)
+    this.reflectionRT = new THREE.WebGLRenderTarget(512, 512, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      type: THREE.HalfFloatType,
+    });
+    this.reflectionCamera = new THREE.PerspectiveCamera();
+    this.textureMatrix = new THREE.Matrix4();
+    this._mirrorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this._reflPos = new THREE.Vector3();
+    this._lookTarget = new THREE.Vector3();
+    this._normalMap = createProceduralWaterNormalMap(256);
+
     this.uniforms = {
       uTime: { value: 0 },
       uSdfMap: { value: this.sdfTexture },
+      uNormalMap: { value: this._normalMap },
+      uReflectionMap: { value: this.reflectionRT.texture },
+      uTextureMatrix: { value: this.textureMatrix },
       uSdfExtent: { value: SDF_EXTENT },
       uBasinRadius: { value: BASIN_WORLD_RADIUS },
       uShallowColor: { value: new THREE.Color('#39d5c8') },
@@ -47,14 +129,18 @@ export class CoastalOcean {
       uniforms: this.uniforms,
       vertexShader: /* glsl */ `
         uniform float uTime;
+        uniform mat4 uTextureMatrix;
         varying vec3 vWorldPos;
+        varying vec4 vMirrorCoord;
 
         void main() {
           vec4 world = modelMatrix * vec4(position, 1.0);
+          vMirrorCoord = uTextureMatrix * world;
+
           float dist = length(world.xz);
-          float amp = mix(0.032, 0.13, smoothstep(4.0, 44.0, dist));
-          float w1 = sin(world.x * 0.36 + uTime * 1.15 + world.z * 0.18);
-          float w2 = cos(world.z * 0.44 - uTime * 0.92 + world.x * 0.14);
+          float amp = mix(0.024, 0.11, smoothstep(5.0, 46.0, dist));
+          float w1 = sin(world.x * 0.34 + uTime * 1.05 + world.z * 0.16);
+          float w2 = cos(world.z * 0.41 - uTime * 0.85 + world.x * 0.13);
           world.y += (w1 * 0.6 + w2 * 0.4) * amp;
           vWorldPos = world.xyz;
           gl_Position = projectionMatrix * viewMatrix * world;
@@ -63,6 +149,8 @@ export class CoastalOcean {
       fragmentShader: /* glsl */ `
         uniform float uTime;
         uniform sampler2D uSdfMap;
+        uniform sampler2D uNormalMap;
+        uniform sampler2D uReflectionMap;
         uniform float uSdfExtent;
         uniform float uBasinRadius;
         uniform vec3 uShallowColor;
@@ -77,6 +165,7 @@ export class CoastalOcean {
         uniform float uNightFactor;
 
         varying vec3 vWorldPos;
+        varying vec4 vMirrorCoord;
 
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
@@ -109,64 +198,63 @@ export class CoastalOcean {
             islandDist = texture2D(uSdfMap, sdfUv).r * 6.0 - 1.0;
           }
 
-          // Fast analytical multi-wave normal (zero finite-difference loops -> 60 FPS silky waves!)
+          // Water.js-style dual-scrolling normal map ripples (eliminates corduroy sine stripes!)
           float t = uTime;
-          float p1 = dot(xz, vec2(0.72, 0.34)) + t * 1.15;
-          float p2 = dot(xz, vec2(-0.48, 0.82)) - t * 0.92;
-          float p3 = dot(xz, vec2(1.35, -1.12)) + t * 1.65;
-          float p4 = dot(xz, vec2(-1.62, -0.95)) - t * 1.42;
-
-          float d1 = cos(p1) * 0.055;
-          float d2 = cos(p2) * 0.048;
-          float d3 = cos(p3) * 0.032;
-          float d4 = cos(p4) * 0.026;
-
-          float normalAtten = mix(1.0, 0.35, smoothstep(20.0, 95.0, camDist));
-          float nx = (d1 * 0.72 - d2 * 0.48 + d3 * 1.35 - d4 * 1.62) * normalAtten;
-          float nz = (d1 * 0.34 + d2 * 0.82 - d3 * 1.12 - d4 * 0.95) * normalAtten;
-          vec3 N = normalize(vec3(-nx, 1.0, -nz));
+          vec2 uvA = xz * 0.042 + vec2(t * 0.018, t * 0.011);
+          vec2 uvB = xz * 0.074 + vec2(-t * 0.014, t * 0.021);
+          vec3 nA = texture2D(uNormalMap, uvA).xzy * 2.0 - 1.0;
+          vec3 nB = texture2D(uNormalMap, uvB).xzy * 2.0 - 1.0;
+          vec3 rippleN = normalize(vec3(
+            (nA.x + nB.x) * 0.48,
+            1.0,
+            (nA.z + nB.z) * 0.48
+          ));
+          float normalAtten = mix(1.0, 0.28, smoothstep(18.0, 90.0, camDist));
+          vec3 N = normalize(mix(vec3(0.0, 1.0, 0.0), rippleN, normalAtten));
 
           // Depth & shallow turquoise lagoon transition around island
           float shallowMask = 1.0 - smoothstep(-0.1, 2.8, islandDist);
           float radialDeep = smoothstep(7.0, 48.0, radialDist);
           vec3 waterCol = mix(uMidColor, uDeepColor, radialDeep);
-          waterCol = mix(waterCol, uShallowColor, shallowMask * 0.92);
+          waterCol = mix(waterCol, uShallowColor, shallowMask * 0.9);
 
-          // Single lightweight noise lookup reused for caustics & shoreline foam breakup
+          // Caustics & foam breakup
           float foamNoise = noise(xz * 1.45 + vec2(t * 0.22, -t * 0.16));
-          float caust = foamNoise * foamNoise;
-          waterCol += uShallowColor * caust * shallowMask * (0.28 - uNightFactor * 0.22);
+          waterCol += uShallowColor * (foamNoise * foamNoise) * shallowMask * (0.24 - uNightFactor * 0.18);
 
-          // Fresnel sky reflection
+          // Real-time Planar Reflection (mirrors lighthouse, glowing cottages, boats & sunset sky!)
+          vec2 reflUv = vMirrorCoord.xy / max(vMirrorCoord.w, 0.0001);
+          vec2 distortedUv = clamp(reflUv + N.xz * 0.045, vec2(0.002), vec2(0.998));
+          vec3 planarRefl = texture2D(uReflectionMap, distortedUv).rgb;
+
           float ndv = max(dot(N, viewDir), 0.0);
-          float fresnel = pow(1.0 - ndv, 3.6);
-          vec3 reflDir = reflect(-viewDir, N);
-          vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, clamp(reflDir.y * 1.8, 0.0, 1.0));
-          vec3 col = mix(waterCol, skyRefl, clamp(fresnel * 0.7 + 0.06, 0.0, 0.82));
+          float fresnel = pow(1.0 - ndv, 3.2);
+          float reflWeight = clamp(fresnel * 0.78 + 0.14, 0.0, 0.88);
+          vec3 col = mix(waterCol, planarRefl, reflWeight * (1.0 - shallowMask * 0.35));
 
-          // Sun / Moon specular sparkle path
+          // Crisp Sun / Moon specular path across organic ripples
           vec3 H = normalize(uSunDir + viewDir);
           float ndh = max(dot(N, H), 0.0);
-          float specBroad = pow(ndh, 48.0) * 0.28;
-          float specCrisp = pow(ndh, 240.0) * 1.45;
-          col += uSunColor * (specBroad + specCrisp * (0.7 + 0.5 * foamNoise)) * uSpecularStrength;
+          float specBroad = pow(ndh, 52.0) * 0.22;
+          float specCrisp = pow(ndh, 280.0) * 1.75;
+          col += uSunColor * (specBroad + specCrisp * (0.65 + 0.6 * foamNoise)) * uSpecularStrength;
 
           // Animated Shoreline Foam Rings hugging every stone seawall & pier
           if (islandDist < 1.55) {
-            float innerCollar = 1.0 - smoothstep(-0.06, 0.32 + foamNoise * 0.22, islandDist);
+            float innerCollar = 1.0 - smoothstep(-0.06, 0.30 + foamNoise * 0.22, islandDist);
             float rippleWave = sin(islandDist * 10.5 - t * 2.5 + foamNoise * 4.0);
-            float rippleBand = smoothstep(0.52, 0.88, rippleWave) * (1.0 - smoothstep(0.15, 1.35, islandDist)) * smoothstep(-0.15, 0.08, islandDist);
-            float foamAlpha = clamp(innerCollar * 0.86 + rippleBand * 0.56, 0.0, 0.92);
+            float rippleBand = smoothstep(0.54, 0.88, rippleWave) * (1.0 - smoothstep(0.15, 1.32, islandDist)) * smoothstep(-0.15, 0.08, islandDist);
+            float foamAlpha = clamp(innerCollar * 0.85 + rippleBand * 0.52, 0.0, 0.90);
             col = mix(col, uFoamColor, foamAlpha);
           }
 
-          // Subtle circular coastal reef boundary ring hinting buildable basin edge
+          // Subtle coastal reef boundary hint
           float basinEdge = abs(radialDist - (uBasinRadius + 0.55));
-          float ring = (1.0 - smoothstep(0.0, 0.22, basinEdge)) * 0.12;
+          float ring = (1.0 - smoothstep(0.0, 0.22, basinEdge)) * 0.06;
           col = mix(col, uFoamColor, ring);
 
           // Soft atmospheric horizon fog blending seamlessly into Sky Dome
-          float fogFactor = smoothstep(34.0, 114.0, radialDist);
+          float fogFactor = smoothstep(38.0, 114.0, radialDist);
           col = mix(col, uSkyHorizon, fogFactor);
 
           gl_FragColor = vec4(col, 1.0);
@@ -175,73 +263,100 @@ export class CoastalOcean {
     });
 
     this.mesh = new THREE.Mesh(geo, this.material);
-    this.mesh.position.y = 0;
-    this.mesh.receiveShadow = false;
     this.mesh.name = 'CoastalOcean';
 
-    // Invisible flat water hit-disc for raycasting clicks on open water
-    this.raycastDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(BASIN_WORLD_RADIUS + 0.9, 48),
-      new THREE.MeshBasicMaterial({ visible: false })
-    );
-    this.raycastDisc.rotation.x = -Math.PI / 2;
-    this.raycastDisc.position.y = 0.02;
+    // Invisible flat disc inside buildable basin for crisp water raycasting
+    const discGeo = new THREE.CircleGeometry(BASIN_WORLD_RADIUS, 48);
+    discGeo.rotateX(-Math.PI / 2);
+    const discMat = new THREE.MeshBasicMaterial({ visible: false });
+    this.raycastDisc = new THREE.Mesh(discGeo, discMat);
+    this.raycastDisc.position.y = 0.0;
     this.raycastDisc.name = 'WaterRaycastDisc';
 
     this.updateShorelineSDF();
   }
 
   /**
-   * Recomputes exact hex distance field for all occupied y=0 tiles in O(1) per pixel (~1ms)
+   * Renders an inverted planar reflection of the island, lighthouse, sky & boats into reflectionRT.
    */
+  renderReflection(renderer, scene, mainCamera) {
+    this.mesh.visible = false;
+
+    const cam = this.reflectionCamera;
+    cam.fov = mainCamera.fov;
+    cam.aspect = mainCamera.aspect;
+    cam.near = mainCamera.near;
+    cam.far = mainCamera.far;
+    cam.updateProjectionMatrix();
+
+    // Mirror camera position & look direction across y = 0 ocean plane
+    cam.position.set(mainCamera.position.x, -mainCamera.position.y, mainCamera.position.z);
+    mainCamera.getWorldDirection(this._lookTarget);
+    this._lookTarget.y = -this._lookTarget.y;
+    cam.up.set(0, 1, 0);
+    cam.lookAt(
+      cam.position.x + this._lookTarget.x,
+      cam.position.y + this._lookTarget.y,
+      cam.position.z + this._lookTarget.z
+    );
+    cam.updateMatrixWorld();
+
+    // Standard projective texture matrix for sampling planar reflection in shader
+    this.textureMatrix.set(
+      0.5, 0.0, 0.0, 0.5,
+      0.0, 0.5, 0.0, 0.5,
+      0.0, 0.0, 0.5, 0.5,
+      0.0, 0.0, 0.0, 1.0
+    );
+    this.textureMatrix.multiply(cam.projectionMatrix);
+    this.textureMatrix.multiply(cam.matrixWorldInverse);
+
+    const prevTarget = renderer.getRenderTarget();
+    const prevAutoUpdate = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(this.reflectionRT);
+    renderer.clear();
+    renderer.render(scene, cam);
+    renderer.setRenderTarget(prevTarget);
+    renderer.shadowMap.autoUpdate = prevAutoUpdate;
+
+    this.mesh.visible = true;
+  }
+
+  // Recomputes 128x128 SDF around all y=0 ground tiles in ~1-2ms whenever shoreline changes
   updateShorelineSDF() {
-    const store = this.store;
+    const occupied = [];
+    for (const b of this.store.blocks.values()) {
+      if (b.y === 0) {
+        const pos = axialToWorld(b.q, b.r);
+        occupied.push({ q: b.q, r: b.r, x: pos.x, z: pos.z });
+      }
+    }
+
     const data = this.sdfData;
-    const step = (2 * SDF_EXTENT) / SDF_SIZE;
-    const hexR = HEX_RADIUS * 1.05;
+    const step = (SDF_EXTENT * 2) / SDF_SIZE;
 
     for (let iz = 0; iz < SDF_SIZE; iz++) {
       const wz = -SDF_EXTENT + (iz + 0.5) * step;
       for (let ix = 0; ix < SDF_SIZE; ix++) {
         const wx = -SDF_EXTENT + (ix + 0.5) * step;
-        const { q, r } = worldToAxial(wx, wz);
+        let minDist = 6.0;
 
-        let minDist = 5.0;
-        // Check nearest hex + 6 neighbors (and 2nd ring if needed? 1st ring covers up to ~2.8 units cleanly)
-        if (store.hasBlock(q, r, 0)) {
-          const c = axialToWorld(q, r);
-          const d = sdPointyHex(wx - c.x, wz - c.z, hexR);
-          if (d < minDist) minDist = d;
-        }
-        for (let i = 0; i < 6; i++) {
-          const nq = q + HEX_DIRS[i].dq;
-          const nr = r + HEX_DIRS[i].dr;
-          if (store.hasBlock(nq, nr, 0)) {
-            const c = axialToWorld(nq, nr);
-            const d = sdPointyHex(wx - c.x, wz - c.z, hexR);
+        if (occupied.length > 0) {
+          const approx = worldToAxial(wx, wz);
+          for (let i = 0; i < occupied.length; i++) {
+            const c = occupied[i];
+            if (Math.abs(c.q - approx.q) > 3 || Math.abs(c.r - approx.r) > 3) continue;
+            const d = sdPointyHex(wx - c.x, wz - c.z, HEX_RADIUS * 1.04);
             if (d < minDist) minDist = d;
           }
         }
-        // Check 2nd-ring cardinal hexes for smooth shallow turquoise glow up to ~3.2 units out
-        if (minDist > 2.2) {
-          for (let i = 0; i < 6; i++) {
-            const nq = q + HEX_DIRS[i].dq * 2;
-            const nr = r + HEX_DIRS[i].dr * 2;
-            if (store.hasBlock(nq, nr, 0)) {
-              const c = axialToWorld(nq, nr);
-              const d = sdPointyHex(wx - c.x, wz - c.z, hexR);
-              if (d < minDist) minDist = d;
-            }
-          }
-        }
 
-        // Encode [-1.0 .. 5.0] -> [0 .. 255]
-        const norm = Math.max(0, Math.min(1, (minDist + 1.0) / 6.0));
-        const v = Math.round(norm * 255);
+        const encoded = Math.max(0, Math.min(255, Math.round(((minDist + 1.0) / 6.0) * 255)));
         const idx = (iz * SDF_SIZE + ix) * 4;
-        data[idx] = v;
-        data[idx + 1] = v;
-        data[idx + 2] = v;
+        data[idx] = encoded;
+        data[idx + 1] = encoded;
+        data[idx + 2] = encoded;
         data[idx + 3] = 255;
       }
     }
