@@ -236,11 +236,34 @@ function setColor(colorId, announce = false) {
   }
 }
 
-function setTool(tool) {
+const todGroup = document.getElementById('tod-group');
+const modeGroup = document.getElementById('mode-group');
+
+function syncGlassSlider(groupEl, activeSelector, instant = false) {
+  if (!groupEl) return;
+  const thumb = groupEl.querySelector('.ios-glass-thumb');
+  const activeBtn = groupEl.querySelector(activeSelector);
+  if (!thumb || !activeBtn) return;
+
+  if (instant) {
+    thumb.style.transition = 'none';
+  }
+  thumb.style.width = `${activeBtn.offsetWidth}px`;
+  thumb.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;
+  if (instant) {
+    // Force layout flush before restoring spring transition
+    thumb.offsetHeight;
+    thumb.style.transition = '';
+  }
+}
+
+function setTool(tool, instant = false) {
   state.tool = tool;
+  if (modeGroup) modeGroup.dataset.activeTool = tool;
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tool === tool);
   });
+  syncGlassSlider(modeGroup, '.mode-btn.active', instant);
   canvas.style.cursor = tool === 'erase' ? 'cell' : tool === 'paint' ? 'pointer' : 'crosshair';
 }
 
@@ -250,9 +273,15 @@ function setTimeOfDay(tod, instant = false) {
   document.querySelectorAll('[data-tod]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tod === tod);
   });
+  syncGlassSlider(todGroup, '.pill-btn.active', instant);
 }
 
 buildSwatches();
+// Initialize Liquid Glass sliders without initial slide-in jump
+requestAnimationFrame(() => {
+  syncGlassSlider(todGroup, '.pill-btn.active', true);
+  syncGlassSlider(modeGroup, '.mode-btn.active', true);
+});
 
 // Bind HUD buttons
 document.querySelectorAll('[data-tod]').forEach((btn) => {
@@ -341,6 +370,8 @@ window.addEventListener('resize', () => {
   applyResponsiveCamera(false);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  syncGlassSlider(todGroup, '.pill-btn.active', true);
+  syncGlassSlider(modeGroup, '.mode-btn.active', true);
 });
 
 // Expose lightweight verification state

@@ -38,7 +38,8 @@
 
   <!-- Top-Right Time-of-Day & Audio Controls -->
   <div class="hud-toolbar">
-    <div class="pill-group" role="group" aria-label="Time of Day">
+    <div class="pill-group" id="tod-group" role="group" aria-label="Time of Day">
+      <span class="ios-glass-thumb" aria-hidden="true"></span>
       <button class="pill-btn" data-tod="morning">Morning</button>
       <button class="pill-btn" data-tod="midday">Midday</button>
       <button class="pill-btn active" data-tod="golden">Golden</button>
@@ -66,7 +67,8 @@
         <span id="swatch-label" class="swatch-label">Terracotta</span>
       </div>
       <div class="dock-divider" aria-hidden="true"></div>
-      <div class="mode-group" role="group" aria-label="Tool mode">
+      <div class="mode-group" id="mode-group" data-active-tool="build" role="group" aria-label="Tool mode">
+        <span class="ios-glass-thumb ios-glass-thumb-mode" aria-hidden="true"></span>
         <button id="tool-build" class="mode-btn active" data-tool="build" title="Build Block (B)">Build</button>
         <button id="tool-garden" class="mode-btn" data-tool="garden" title="Plant Garden Tile (G)">Garden</button>
         <button id="tool-paint" class="mode-btn" data-tool="paint" title="Repaint Cottage (P)">Paint</button>

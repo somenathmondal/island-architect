@@ -166,6 +166,7 @@ html, body {
 }
 
 .pill-group {
+  position: relative;
   display: flex;
   align-items: center;
   padding: 3px;
@@ -178,7 +179,38 @@ html, body {
   box-shadow: 0 6px 24px rgba(8, 24, 38, 0.22);
 }
 
+/* iOS Liquid Glass Sliding Pill Thumb */
+.ios-glass-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  z-index: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.40) 0%,
+    rgba(255, 255, 255, 0.16) 52%,
+    rgba(255, 255, 255, 0.26) 100%
+  );
+  backdrop-filter: blur(12px) saturate(180%) brightness(1.08);
+  -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.08);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.78),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.16),
+    0 4px 12px rgba(6, 18, 30, 0.24);
+  transition:
+    transform 0.42s cubic-bezier(0.32, 1.28, 0.54, 1),
+    width 0.38s cubic-bezier(0.32, 1.28, 0.54, 1),
+    background 0.26s ease,
+    box-shadow 0.26s ease;
+  will-change: transform, width;
+}
+
 .pill-btn {
+  position: relative;
+  z-index: 1;
   appearance: none;
   border: 0;
   background: transparent;
@@ -189,19 +221,22 @@ html, body {
   padding: 6px 11px;
   border-radius: 999px;
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease;
+  transition: color 0.22s ease, transform 0.14s ease;
   white-space: nowrap;
 }
 
 .pill-btn:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.08);
+}
+
+.pill-btn:active {
+  transform: scale(0.96);
 }
 
 .pill-btn.active {
-  background: rgba(255, 246, 232, 0.92);
-  color: #142a3a;
+  color: #ffffff;
   font-weight: 600;
+  text-shadow: 0 1px 4px rgba(8, 20, 32, 0.38);
 }
 
 .icon-btn {
@@ -327,6 +362,7 @@ html, body {
 }
 
 .mode-group {
+  position: relative;
   display: flex;
   align-items: center;
   padding: 2px;
@@ -336,7 +372,30 @@ html, body {
   border: 1px solid rgba(255, 246, 230, 0.12);
 }
 
+.ios-glass-thumb-mode {
+  top: 2px;
+  bottom: 2px;
+}
+
+.mode-group[data-active-tool="build"] .ios-glass-thumb-mode {
+  background: linear-gradient(180deg, rgba(74, 219, 206, 0.56) 0%, rgba(44, 168, 158, 0.34) 100%);
+}
+
+.mode-group[data-active-tool="garden"] .ios-glass-thumb-mode {
+  background: linear-gradient(180deg, rgba(114, 198, 108, 0.58) 0%, rgba(76, 152, 72, 0.34) 100%);
+}
+
+.mode-group[data-active-tool="paint"] .ios-glass-thumb-mode {
+  background: linear-gradient(180deg, rgba(246, 186, 132, 0.58) 0%, rgba(212, 138, 82, 0.36) 100%);
+}
+
+.mode-group[data-active-tool="erase"] .ios-glass-thumb-mode {
+  background: linear-gradient(180deg, rgba(235, 112, 102, 0.62) 0%, rgba(194, 72, 62, 0.38) 100%);
+}
+
 .mode-btn {
+  position: relative;
+  z-index: 1;
   appearance: none;
   border: 0;
   background: transparent;
@@ -347,31 +406,20 @@ html, body {
   padding: 6px 12px;
   border-radius: 999px;
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease;
+  transition: color 0.2s ease, transform 0.14s ease;
 }
 
 .mode-btn:hover {
   color: var(--ink);
 }
 
-.mode-btn.active[data-tool="build"] {
-  background: var(--teal);
-  color: #0b262c;
+.mode-btn:active {
+  transform: scale(0.95);
 }
 
-.mode-btn.active[data-tool="garden"] {
-  background: #5ca658;
-  color: #0c1f0c;
-}
-
-.mode-btn.active[data-tool="paint"] {
-  background: #f3b17a;
-  color: #211208;
-}
-
-.mode-btn.active[data-tool="erase"] {
-  background: var(--danger);
-  color: #fff6f5;
+.mode-btn.active {
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(6, 16, 26, 0.42);
 }
 
 .dock-actions {
