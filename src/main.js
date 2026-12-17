@@ -11,6 +11,7 @@ import { CoastalAtmosphere } from './world/atmosphere.js';
 import { CoastalSeabirds } from './world/seabirds.js';
 import { CoastalAudio } from './systems/audio.js';
 import { IslandInteraction } from './systems/interaction.js';
+import { track, trackFirstInteraction, bindGlobalSessionTracking, getDeviceType } from './systems/analytics.js';
 
 // App state
 const state = {
@@ -133,6 +134,7 @@ applyResponsiveCamera(true);
 const PAN_LIMIT = 11.5;
 controls.addEventListener('start', () => {
   introCamera.active = false;
+  trackFirstInteraction('orbit');
 });
 controls.addEventListener('change', () => {
   controls.target.x = Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, controls.target.x));
@@ -209,10 +211,19 @@ loaderStatus.textContent = 'RAISING COASTAL VILLAGE...';
 const sharedBlocks = IslandStore.decodeFromHash(window.location.hash);
 if (sharedBlocks) {
   store.loadBlocks(sharedBlocks, false);
+  track('shared_island_loaded', { blocks: store.size, lighthouses: builder.lighthouseCount, gardens: builder.gardenCount });
 } else {
   store.loadBlocks(createStarterVillage(), false);
 }
+track('app_loaded', {
+  shared_island: Boolean(sharedBlocks),
+  initial_blocks: store.size,
+  viewport_width: window.innerWidth,
+  viewport_height: window.innerHeight,
+  device_type: getDeviceType(),
+});
 
+let prevLighthouseCount = builder.lighthouseCount;
 // Interaction (click-to-build, paint, right-click erase, ghost cursor)
 const interaction = new IslandInteraction({
   domElement: renderer.domElement,
@@ -223,11 +234,40 @@ const interaction = new IslandInteraction({
   ocean,
   audio,
   getState: () => state,
-  onAction: (action) => {
+  onAction: (action, data) => {
     if (action === 'paint_foundation' || action === 'paint_empty') {
       showToast('Paint only recolors cottages — tap a wall or roof');
     } else if (action === 'garden_blocked') {
       showToast('Erase buildings on this tile first to plant a garden');
+    } else if (action === 'add' && data) {
+      trackFirstInteraction('build');
+      const lhCount = builder.lighthouseCount;
+      track('block_placed', {
+        color: data.color,
+        level: data.y,
+        is_lighthouse: store.isLighthouseColumn(data.q, data.r),
+        total_blocks: store.size,
+        total_lighthouses: lhCount,
+        total_gardens: builder.gardenCount,
+      });
+      if (lhCount > prevLighthouseCount) {
+        track('lighthouse_created', { total_lighthouses: lhCount, total_blocks: store.size });
+      }
+      prevLighthouseCount = lhCount;
+    } else if (action === 'garden' && data) {
+      trackFirstInteraction('garden');
+      track('garden_planted', {
+        style: state.gardenStyle,
+        status: data.status,
+        total_gardens: builder.gardenCount,
+      });
+    } else if (action === 'paint' && data) {
+      trackFirstInteraction('paint');
+      track('block_painted', { color: data.color, level: data.y });
+    } else if (action === 'remove') {
+      trackFirstInteraction('erase');
+      prevLighthouseCount = builder.lighthouseCount;
+      track('block_erased', { scope: state.eraseScope, total_blocks: store.size });
     }
   },
 });
@@ -245,7 +285,10 @@ function buildSwatches() {
     btn.setAttribute('aria-label', `${p.name} cottage paint`);
     btn.setAttribute('role', 'radio');
     btn.setAttribute('aria-checked', String(p.id === state.color));
-    btn.addEventListener('click', () => setColor(p.id, true));
+    btn.addEventListener('click', () => {
+      setColor(p.id, true);
+      track('color_selected', { color: p.id, via: 'click' });
+    });
     swatchGroup.appendChild(btn);
   }
 }
@@ -300,7 +343,10 @@ function buildGardenSwatches() {
     btn.setAttribute('aria-label', `${g.name} garden style`);
     btn.setAttribute('role', 'radio');
     btn.setAttribute('aria-checked', String(g.id === state.gardenStyle));
-    btn.addEventListener('click', () => setGardenStyle(g.id, true));
+    btn.addEventListener('click', () => {
+      setGardenStyle(g.id, true);
+      track('garden_style_selected', { style: g.id });
+    });
     gardenGroup.appendChild(btn);
   }
 }
@@ -371,15 +417,26 @@ requestAnimationFrame(() => {
 
 // Bind HUD buttons
 document.querySelectorAll('[data-tod]').forEach((btn) => {
-  btn.addEventListener('click', () => setTimeOfDay(btn.dataset.tod));
+  btn.addEventListener('click', () => {
+    setTimeOfDay(btn.dataset.tod);
+    trackFirstInteraction('ui');
+    track('time_of_day_changed', { tod: btn.dataset.tod });
+  });
 });
 
 document.querySelectorAll('.mode-btn').forEach((btn) => {
-  btn.addEventListener('click', () => setTool(btn.dataset.tool));
+  btn.addEventListener('click', () => {
+    setTool(btn.dataset.tool);
+    trackFirstInteraction('ui');
+    track('tool_selected', { tool: btn.dataset.tool, via: 'click' });
+  });
 });
 
 eraseScopeGroup?.querySelectorAll('.scope-btn').forEach((btn) => {
-  btn.addEventListener('click', () => setEraseScope(btn.dataset.scope));
+  btn.addEventListener('click', () => {
+    setEraseScope(btn.dataset.scope);
+    track('erase_scope_selected', { scope: btn.dataset.scope });
+  });
 });
 
 if (btnHelp && guidePopover) {
@@ -389,6 +446,7 @@ if (btnHelp && guidePopover) {
     guidePopover.setAttribute('aria-hidden', String(!open));
     btnHelp.setAttribute('aria-expanded', String(open));
     btnHelp.classList.toggle('active', open);
+    if (open) track('guide_opened');
   };
   btnHelp.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -407,12 +465,15 @@ btnAudio.addEventListener('click', () => {
   btnAudio.classList.toggle('active', on);
   btnAudio.setAttribute('aria-pressed', String(on));
   btnAudio.title = on ? 'Sound Effects On (M)' : 'Sound Effects Off (M)';
+  track('audio_toggled', { enabled: on });
 });
 
 document.getElementById('btn-undo').addEventListener('click', () => {
   if (store.undo()) {
     audio.playRemove(1);
     showToast('Undid last change');
+    prevLighthouseCount = builder.lighthouseCount;
+    track('undo_used', { remaining_blocks: store.size });
   } else {
     showToast('Nothing to undo');
   }
@@ -428,12 +489,21 @@ document.getElementById('btn-random').addEventListener('click', () => {
   }
   audio.playPlace(3, true);
   showToast('Generated new coastal island');
+  prevLighthouseCount = builder.lighthouseCount;
+  track('island_randomized', {
+    blocks: store.size,
+    lighthouses: builder.lighthouseCount,
+    gardens: builder.gardenCount,
+  });
 });
 
 document.getElementById('btn-clear').addEventListener('click', () => {
+  const prevBlocks = store.size;
   if (store.clear()) {
     audio.playRemove(0);
     showToast('Cleared island basin');
+    prevLighthouseCount = 0;
+    track('island_cleared', { prev_blocks: prevBlocks });
   }
 });
 
@@ -445,12 +515,20 @@ document.getElementById('btn-share').addEventListener('click', async () => {
     window.location.hash = hash;
   }
   const url = window.location.href;
+  let clipboardCopied = false;
   try {
     await navigator.clipboard.writeText(url);
+    clipboardCopied = true;
     showToast('Island URL copied — send it so anyone can explore & build!');
   } catch {
     showToast('Island encoded in page URL!');
   }
+  track('island_shared', {
+    blocks: store.size,
+    lighthouses: builder.lighthouseCount,
+    gardens: builder.gardenCount,
+    clipboard_copied: clipboardCopied,
+  });
 });
 
 // Keyboard Shortcuts
@@ -459,17 +537,27 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k >= '1' && k <= '6') {
     const idx = parseInt(k, 10) - 1;
-    if (PALETTE[idx]) setColor(PALETTE[idx].id);
+    if (PALETTE[idx]) {
+      setColor(PALETTE[idx].id);
+      track('color_selected', { color: PALETTE[idx].id, via: 'shortcut' });
+    }
   } else if (k === 'b') {
     setTool('build');
+    track('tool_selected', { tool: 'build', via: 'shortcut' });
   } else if (k === 'g') {
     setTool('garden');
+    track('tool_selected', { tool: 'garden', via: 'shortcut' });
   } else if (k === 'p') {
     setTool('paint');
+    track('tool_selected', { tool: 'paint', via: 'shortcut' });
   } else if (k === 'e') {
     setTool('erase');
+    track('tool_selected', { tool: 'erase', via: 'shortcut' });
   } else if (k === 'z') {
-    store.undo();
+    if (store.undo()) {
+      prevLighthouseCount = builder.lighthouseCount;
+      track('undo_used', { remaining_blocks: store.size });
+    }
   } else if (k === 'm') {
     btnAudio.click();
   }
@@ -549,6 +637,13 @@ if (devMenuWrap && devBadgeBtn) {
     const isOpen = devMenuWrap.classList.toggle('open');
     devBadgeBtn.setAttribute('aria-expanded', String(isOpen));
     if (!isOpen) devBadgeBtn.blur();
+    track('about_dev_toggled', { open: isOpen });
+  });
+  devMenuWrap.querySelectorAll('.dev-menu-item').forEach((link) => {
+    link.addEventListener('click', () => {
+      const label = link.querySelector('span > span')?.textContent?.trim().toLowerCase() || 'unknown';
+      track('dev_link_clicked', { platform: label });
+    });
   });
   document.addEventListener('pointerdown', (e) => {
     if (devMenuWrap.classList.contains('open') && !devMenuWrap.contains(e.target)) {
@@ -559,6 +654,17 @@ if (devMenuWrap && devBadgeBtn) {
     if (e.key === 'Escape' && devMenuWrap.classList.contains('open')) closeDevMenu();
   });
 }
+
+canvas.addEventListener('webglcontextlost', () => {
+  track('webgl_context_lost');
+});
+
+bindGlobalSessionTracking(() => ({
+  blocks: store.size,
+  lighthouses: builder.lighthouseCount,
+  gardens: builder.gardenCount,
+  tod: state.tod,
+}));
 
 // Fade out loader once first frame renders
 loaderFill.style.width = '100%';
