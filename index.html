@@ -59,10 +59,14 @@
   <!-- Bottom-Center Floating Architect Dock -->
   <nav class="hud-dock" aria-label="Island building controls">
     <div class="dock-primary">
-      <div id="swatch-group" class="swatch-group" role="radiogroup" aria-label="Architectural color palette"></div>
+      <div class="palette-wrap">
+        <div id="swatch-group" class="swatch-group" role="radiogroup" aria-label="Cottage paint color palette"></div>
+        <span id="swatch-label" class="swatch-label">Terracotta</span>
+      </div>
       <div class="dock-divider" aria-hidden="true"></div>
       <div class="mode-group" role="group" aria-label="Tool mode">
         <button id="tool-build" class="mode-btn active" data-tool="build" title="Build Block (B)">Build</button>
+        <button id="tool-paint" class="mode-btn" data-tool="paint" title="Repaint Cottage (P)">Paint</button>
         <button id="tool-erase" class="mode-btn" data-tool="erase" title="Erase Block (E or Right-Click)">Erase</button>
       </div>
     </div>

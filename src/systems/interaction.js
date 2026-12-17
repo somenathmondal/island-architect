@@ -91,6 +91,12 @@ export class IslandInteraction {
       return { mode: 'erase', q, r, y };
     }
 
+    if (mode === 'paint') {
+      if (hit.object === this.ocean.raycastDisc) return null;
+      const { q, r, y } = hit.object.userData;
+      return { mode: 'paint', q, r, y };
+    }
+
     // Build mode
     if (hit.object === this.ocean.raycastDisc) {
       const { q, r } = worldToAxial(hit.point.x, hit.point.z);
@@ -152,6 +158,11 @@ export class IslandInteraction {
       this.ghostFillMat.color.setHex(0xff5a52);
       this.ghostFillMat.opacity = 0.36;
       this.ghostEdgeMat.color.setHex(0xffc9c6);
+    } else if (mode === 'paint') {
+      const pal = PALETTE_BY_ID[this.getState().color] || PALETTE_BY_ID.terracotta;
+      this.ghostFillMat.color.set(pal.hex);
+      this.ghostFillMat.opacity = 0.45;
+      this.ghostEdgeMat.color.set(pal.roofHex);
     } else {
       const pal = PALETTE_BY_ID[this.getState().color] || PALETTE_BY_ID.terracotta;
       this.ghostFillMat.color.set(isBase ? '#ece2cf' : pal.hex);
@@ -174,6 +185,22 @@ export class IslandInteraction {
         this.builder.spawnBurst(removed.q, removed.r, removed.y, new THREE.Color(pal.hex).getHex(), removed.y === 0);
         this.audio.playRemove(removed.y);
         if (this.onAction) this.onAction('remove', removed);
+      }
+    } else if (target.mode === 'paint') {
+      const colorId = this.getState().color;
+      // If user taps a stone foundation (y=0) under a cottage, repaint story y=1 so it still feels responsive
+      const paintY = target.y === 0 && this.store.hasBlock(target.q, target.r, 1) ? 1 : target.y;
+      if (paintY === 0) {
+        if (this.onAction) this.onAction('paint_foundation', target);
+      } else {
+        const painted = this.store.paintBlock(target.q, target.r, paintY, colorId);
+        if (painted) {
+          this.builder.triggerSpring(painted.q, painted.r, painted.y);
+          const pal = PALETTE_BY_ID[painted.color] || PALETTE_BY_ID.terracotta;
+          this.builder.spawnBurst(painted.q, painted.r, painted.y, new THREE.Color(pal.hex).getHex(), false);
+          this.audio.playPlace(painted.y, false);
+          if (this.onAction) this.onAction('paint', painted);
+        }
       }
     } else {
       const colorId = this.getState().color;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
-import { PALETTE } from './world/palette.js';
+import { PALETTE, PALETTE_BY_ID } from './world/palette.js';
 import { createProceduralTextures } from './world/textures.js';
 import { IslandStore } from './world/hexGrid.js';
 import { createStarterVillage, createRandomIsland } from './world/presets.js';
@@ -27,6 +27,7 @@ const loaderStatus = document.getElementById('loader-status');
 const statBlocks = document.getElementById('stat-blocks');
 const statLighthouses = document.getElementById('stat-lighthouses');
 const swatchGroup = document.getElementById('swatch-group');
+const swatchLabel = document.getElementById('swatch-label');
 const btnAudio = document.getElementById('btn-audio');
 const audioLabel = document.getElementById('audio-label');
 const toastEl = document.getElementById('toast');
@@ -137,6 +138,7 @@ function updateStatsUI() {
 }
 
 // Rebuild architecture & shoreline SDF whenever store mutates
+let nudgedPier = false;
 store.onChange((meta) => {
   builder.rebuild();
   if (!meta.block || meta.block.y === 0 || meta.type === 'load' || meta.type === 'clear' || meta.type === 'restore') {
@@ -144,8 +146,13 @@ store.onChange((meta) => {
   }
   renderer.shadowMap.needsUpdate = true;
   updateStatsUI();
-  if (meta.type === 'add' || meta.type === 'remove') {
+  if (meta.type === 'add' || meta.type === 'remove' || meta.type === 'paint') {
     dismissMobileHint();
+  }
+  if (!nudgedPier && meta.type === 'add' && meta.block?.y === 0) {
+    nudgedPier = true;
+    const pal = PALETTE_BY_ID[state.color] || PALETTE_BY_ID.terracotta;
+    showToast(`Stone pier laid — tap it again for a ${pal.name} cottage`);
   }
 });
 
@@ -159,7 +166,7 @@ if (sharedBlocks) {
   store.loadBlocks(createStarterVillage(), false);
 }
 
-// Interaction (click-to-build, right-click erase, ghost cursor)
+// Interaction (click-to-build, paint, right-click erase, ghost cursor)
 const interaction = new IslandInteraction({
   domElement: renderer.domElement,
   camera,
@@ -169,34 +176,45 @@ const interaction = new IslandInteraction({
   ocean,
   audio,
   getState: () => state,
+  onAction: (action) => {
+    if (action === 'paint_foundation') {
+      showToast('Tap a cottage wall or roof to repaint');
+    }
+  },
 });
 
-// Build Color Swatches UI
+// Build Two-Tone Cottage Swatches UI
 function buildSwatches() {
   swatchGroup.innerHTML = '';
   for (const p of PALETTE) {
     const btn = document.createElement('button');
     btn.className = 'swatch-btn' + (p.id === state.color ? ' active' : '');
     btn.style.setProperty('--swatch-color', p.hex);
+    btn.style.setProperty('--roof-color', p.roofHex);
     btn.dataset.color = p.id;
-    btn.title = `${p.name} (${p.key})`;
-    btn.setAttribute('aria-label', p.name);
+    btn.title = `Cottage Paint: ${p.name} (${p.key})`;
+    btn.setAttribute('aria-label', `${p.name} cottage paint`);
     btn.setAttribute('role', 'radio');
     btn.setAttribute('aria-checked', String(p.id === state.color));
-    btn.addEventListener('click', () => setColor(p.id));
+    btn.addEventListener('click', () => setColor(p.id, true));
     swatchGroup.appendChild(btn);
   }
 }
 
-function setColor(colorId) {
+function setColor(colorId, announce = false) {
   state.color = colorId;
-  // Picking a swatch automatically switches to Build mode for smooth UX
+  const pal = PALETTE_BY_ID[colorId] || PALETTE_BY_ID.terracotta;
+  if (swatchLabel) swatchLabel.textContent = pal.name;
+  // Picking a swatch switches out of Erase into Build (keeps Paint if already painting!)
   if (state.tool === 'erase') setTool('build');
   swatchGroup.querySelectorAll('.swatch-btn').forEach((btn) => {
     const active = btn.dataset.color === colorId;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-checked', String(active));
   });
+  if (announce && window.innerWidth <= 680) {
+    showToast(`${pal.name} cottage paint`);
+  }
 }
 
 function setTool(tool) {
@@ -204,7 +222,7 @@ function setTool(tool) {
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tool === tool);
   });
-  canvas.style.cursor = tool === 'erase' ? 'cell' : 'crosshair';
+  canvas.style.cursor = tool === 'erase' ? 'cell' : tool === 'paint' ? 'pointer' : 'crosshair';
 }
 
 function setTimeOfDay(tod, instant = false) {
@@ -286,6 +304,8 @@ window.addEventListener('keydown', (e) => {
     if (PALETTE[idx]) setColor(PALETTE[idx].id);
   } else if (k === 'b') {
     setTool('build');
+  } else if (k === 'p') {
+    setTool('paint');
   } else if (k === 'e') {
     setTool('erase');
   } else if (k === 'z') {

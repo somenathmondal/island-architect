@@ -229,6 +229,20 @@ export class IslandStore {
     return removed;
   }
 
+  paintBlock(q, r, y, colorId) {
+    const key = blockKey(q, r, y);
+    const existing = this.blocks.get(key);
+    if (!existing) return null;
+    const validColor = PALETTE_BY_ID[colorId] ? colorId : 'terracotta';
+    if (existing.color === validColor) return null;
+
+    this.pushHistory();
+    const updated = { ...existing, color: validColor };
+    this.blocks.set(key, updated);
+    this.emit({ type: 'paint', block: updated });
+    return updated;
+  }
+
   undo() {
     if (this.history.length === 0) return false;
     const prev = this.history.pop();
