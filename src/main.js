@@ -1,0 +1,331 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import './style.css';
+import { PALETTE } from './world/palette.js';
+import { createProceduralTextures } from './world/textures.js';
+import { IslandStore } from './world/hexGrid.js';
+import { createStarterVillage, createRandomIsland } from './world/presets.js';
+import { IslandBuilder } from './world/islandBuilder.js';
+import { CoastalOcean } from './world/ocean.js';
+import { CoastalAtmosphere } from './world/atmosphere.js';
+import { CoastalSeabirds } from './world/seabirds.js';
+import { CoastalAudio } from './systems/audio.js';
+import { IslandInteraction } from './systems/interaction.js';
+
+// App state
+const state = {
+  tod: 'midday',
+  color: PALETTE[0].id,
+  tool: 'build',
+};
+
+// DOM references
+const canvas = document.getElementById('scene');
+const loader = document.getElementById('loader');
+const loaderFill = document.getElementById('loader-fill');
+const loaderStatus = document.getElementById('loader-status');
+const statBlocks = document.getElementById('stat-blocks');
+const statLighthouses = document.getElementById('stat-lighthouses');
+const swatchGroup = document.getElementById('swatch-group');
+const btnAudio = document.getElementById('btn-audio');
+const audioLabel = document.getElementById('audio-label');
+const toastEl = document.getElementById('toast');
+
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), 2200);
+}
+
+// Renderer
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+// Scene & Camera
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.25, 420);
+// Inviting hero framing showcasing harbor cove, lighthouse headland, pastel cottages & cypress gardens
+function setInitialCamera() {
+  const aspect = window.innerWidth / window.innerHeight;
+  if (aspect < 0.75) {
+    // Portrait mobile framing: whole island, lighthouse & harbor sit cleanly centered with ocean margin
+    camera.position.set(17.2, 17.8, 25.4);
+  } else {
+    camera.position.set(11.5, 10.6, 15.2);
+  }
+}
+setInitialCamera();
+
+// Smooth OrbitControls clamped cleanly above water
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(-0.3, 1.35, -0.2);
+controls.enableDamping = true;
+controls.dampingFactor = 0.065;
+controls.minDistance = 7.5;
+controls.maxDistance = 38.0;
+controls.minPolarAngle = 0.18;
+controls.maxPolarAngle = Math.PI * 0.455; // stays gracefully above ocean surface
+controls.panSpeed = 0.7;
+controls.rotateSpeed = 0.78;
+controls.update();
+
+// Clamp pan target inside coastal basin
+const PAN_LIMIT = 11.5;
+controls.addEventListener('change', () => {
+  controls.target.x = Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, controls.target.x));
+  controls.target.z = Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, controls.target.z));
+  controls.target.y = Math.max(0.2, Math.min(5.5, controls.target.y));
+});
+
+// Core Systems
+loaderFill.style.width = '45%';
+loaderStatus.textContent = 'TEXTURING PLASTER & TERRACOTTA...';
+const textures = createProceduralTextures();
+const store = new IslandStore();
+
+loaderFill.style.width = '72%';
+loaderStatus.textContent = 'CRAFTING TURQUOISE OCEAN SHADER...';
+const ocean = new CoastalOcean(store);
+scene.add(ocean.mesh);
+scene.add(ocean.raycastDisc);
+
+const builder = new IslandBuilder(store, textures);
+scene.add(builder.root);
+scene.add(builder.proxyGroup);
+
+const atmosphere = new CoastalAtmosphere(scene, renderer, ocean, builder);
+const seabirds = new CoastalSeabirds(12);
+scene.add(seabirds.group);
+const audio = new CoastalAudio();
+
+function updateStatsUI() {
+  const n = store.size;
+  statBlocks.textContent = `${n} ${n === 1 ? 'BLOCK' : 'BLOCKS'}`;
+  const lh = builder.lighthouseCount;
+  statLighthouses.textContent = `${lh} ${lh === 1 ? 'LIGHTHOUSE' : 'LIGHTHOUSES'}`;
+}
+
+// Rebuild architecture & shoreline SDF whenever store mutates
+store.onChange((meta) => {
+  builder.rebuild();
+  if (!meta.block || meta.block.y === 0 || meta.type === 'load' || meta.type === 'clear' || meta.type === 'restore') {
+    ocean.updateShorelineSDF();
+  }
+  renderer.shadowMap.needsUpdate = true;
+  updateStatsUI();
+});
+
+// Load from URL hash if present, else curated starter coastal village
+loaderFill.style.width = '92%';
+loaderStatus.textContent = 'RAISING COASTAL VILLAGE...';
+const sharedBlocks = IslandStore.decodeFromHash(window.location.hash);
+if (sharedBlocks) {
+  store.loadBlocks(sharedBlocks, false);
+} else {
+  store.loadBlocks(createStarterVillage(), false);
+}
+
+// Interaction (click-to-build, right-click erase, ghost cursor)
+const interaction = new IslandInteraction({
+  domElement: renderer.domElement,
+  camera,
+  scene,
+  store,
+  builder,
+  ocean,
+  audio,
+  getState: () => state,
+});
+
+// Build Color Swatches UI
+function buildSwatches() {
+  swatchGroup.innerHTML = '';
+  for (const p of PALETTE) {
+    const btn = document.createElement('button');
+    btn.className = 'swatch-btn' + (p.id === state.color ? ' active' : '');
+    btn.style.setProperty('--swatch-color', p.hex);
+    btn.dataset.color = p.id;
+    btn.title = `${p.name} (${p.key})`;
+    btn.setAttribute('aria-label', p.name);
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(p.id === state.color));
+    btn.addEventListener('click', () => setColor(p.id));
+    swatchGroup.appendChild(btn);
+  }
+}
+
+function setColor(colorId) {
+  state.color = colorId;
+  // Picking a swatch automatically switches to Build mode for smooth UX
+  if (state.tool === 'erase') setTool('build');
+  swatchGroup.querySelectorAll('.swatch-btn').forEach((btn) => {
+    const active = btn.dataset.color === colorId;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+}
+
+function setTool(tool) {
+  state.tool = tool;
+  document.querySelectorAll('.mode-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tool === tool);
+  });
+  canvas.style.cursor = tool === 'erase' ? 'cell' : 'crosshair';
+}
+
+function setTimeOfDay(tod, instant = false) {
+  state.tod = tod;
+  atmosphere.setTimeOfDay(tod, instant);
+  document.querySelectorAll('[data-tod]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tod === tod);
+  });
+}
+
+buildSwatches();
+
+// Bind HUD buttons
+document.querySelectorAll('[data-tod]').forEach((btn) => {
+  btn.addEventListener('click', () => setTimeOfDay(btn.dataset.tod));
+});
+
+document.querySelectorAll('.mode-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setTool(btn.dataset.tool));
+});
+
+btnAudio.addEventListener('click', () => {
+  const on = audio.toggle();
+  btnAudio.classList.toggle('active', on);
+  btnAudio.setAttribute('aria-pressed', String(on));
+  audioLabel.textContent = on ? 'ON' : 'OFF';
+});
+
+document.getElementById('btn-undo').addEventListener('click', () => {
+  if (store.undo()) {
+    audio.playRemove(1);
+    showToast('Undid last change');
+  } else {
+    showToast('Nothing to undo');
+  }
+});
+
+document.getElementById('btn-random').addEventListener('click', () => {
+  store.loadBlocks(createRandomIsland(Date.now() + Math.floor(Math.random() * 9999)), true);
+  // Trigger a crisp wave of spring pops on newly generated top tiles
+  for (const b of store.blocks.values()) {
+    if (b.y === store.getColumnHeight(b.q, b.r) - 1) {
+      builder.triggerSpring(b.q, b.r, b.y);
+    }
+  }
+  audio.playPlace(3, true);
+  showToast('Generated new coastal island');
+});
+
+document.getElementById('btn-clear').addEventListener('click', () => {
+  if (store.clear()) {
+    audio.playRemove(0);
+    showToast('Cleared island basin');
+  }
+});
+
+document.getElementById('btn-share').addEventListener('click', async () => {
+  const hash = store.encodeToHash();
+  try {
+    window.history.replaceState(null, '', hash);
+  } catch {
+    window.location.hash = hash;
+  }
+  const url = window.location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('Shareable island URL copied!');
+  } catch {
+    showToast('Island encoded in page URL!');
+  }
+});
+
+// Keyboard Shortcuts
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  const k = e.key.toLowerCase();
+  if (k >= '1' && k <= '6') {
+    const idx = parseInt(k, 10) - 1;
+    if (PALETTE[idx]) setColor(PALETTE[idx].id);
+  } else if (k === 'b') {
+    setTool('build');
+  } else if (k === 'e') {
+    setTool('erase');
+  } else if (k === 'z') {
+    store.undo();
+  } else if (k === 'm') {
+    btnAudio.click();
+  }
+});
+
+// Resize handling
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Expose lightweight verification state
+window.__ISLAND_STATE__ = {
+  get blocks() { return store.size; },
+  get tod() { return state.tod; },
+  get color() { return state.color; },
+  get tool() { return state.tool; },
+  get calls() { return renderer.info.render.calls; },
+  get tris() { return renderer.info.render.triangles; },
+  get lighthouses() { return builder.lighthouseCount; },
+  get gardens() { return builder.gardenCount; },
+  setTimeOfDay: (tod, instant = true) => setTimeOfDay(tod, instant),
+  setTool: (tool) => setTool(tool),
+  setColor: (c) => setColor(c),
+  addBlock: (q, r, y, c) => store.addBlock(q, r, y, c || state.color),
+};
+
+// Animation Loop
+const clock = new THREE.Clock();
+let elapsed = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+
+  controls.update();
+  ocean.update(elapsed);
+  const sunMoved = atmosphere.update(dt, elapsed);
+  const hasSprings = builder.springs.size > 0;
+  builder.update(dt, elapsed);
+  seabirds.update(elapsed);
+  interaction.update(elapsed);
+
+  if (sunMoved || hasSprings) {
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  renderer.render(scene, camera);
+}
+
+// Fade out loader once first frame renders
+loaderFill.style.width = '100%';
+animate();
+requestAnimationFrame(() => {
+  setTimeout(() => loader.classList.add('hidden'), 180);
+});

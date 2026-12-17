@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Island Architect — Coastal 3D Diorama Builder</title>
+  <meta name="description" content="Interactive Townscaper-inspired coastal island 3D diorama builder with auto-tiling Mediterranean cottages, stone seawalls, cypress courtyards, and coastal lighthouses." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%230f7fa8'/%3E%3Cpath d='M12 24h8l-1-12h-6z' fill='%23f6f0e4'/%3E%3Cpath d='M12.3 20h7.4l-.3-3h-6.8z' fill='%23c94332'/%3E%3Cpath d='M12.8 14h6.4l-.2-2h-6z' fill='%23c94332'/%3E%3Crect x='13' y='9' width='6' height='3' rx='1' fill='%23ffda85'/%3E%3Cpath d='M12.5 9.5a3.5 3.5 0 0 1 7 0z' fill='%23bd3e2f'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <canvas id="scene" aria-label="Interactive 3D coastal island diorama canvas"></canvas>
+
+  <!-- Minimalist Loading Veil -->
+  <div id="loader" class="loader">
+    <div class="loader-inner">
+      <div class="loader-kicker">AMALFI &amp; NORDIC COASTAL SANDBOX</div>
+      <h1 class="loader-title">Island Architect</h1>
+      <div class="loader-bar"><div id="loader-fill" class="loader-fill"></div></div>
+      <div id="loader-status" class="loader-status">CARVING LIMESTONE SEAWALLS...</div>
+    </div>
+  </div>
+
+  <!-- Top-Left Editorial Title & Compact Stats -->
+  <header class="hud-header">
+    <div class="hud-kicker">THREE.JS · COASTAL DIORAMA</div>
+    <h1 class="hud-title">Island <em>Architect</em></h1>
+    <div class="hud-stats">
+      <span id="stat-blocks">0 BLOCKS</span>
+      <span class="dot">·</span>
+      <span id="stat-lighthouses">0 LIGHTHOUSE</span>
+    </div>
+  </header>
+
+  <!-- Top-Right Time-of-Day & Audio Controls -->
+  <div class="hud-toolbar">
+    <div class="pill-group" role="group" aria-label="Time of Day">
+      <button class="pill-btn" data-tod="morning">Morning</button>
+      <button class="pill-btn active" data-tod="midday">Midday</button>
+      <button class="pill-btn" data-tod="golden">Golden</button>
+      <button class="pill-btn" data-tod="night">Night</button>
+    </div>
+    <button id="btn-audio" class="icon-btn" title="Toggle Coastal SFX & Breeze (M)" aria-pressed="false">
+      <span class="btn-label">SFX</span>
+      <span id="audio-label" class="btn-value">OFF</span>
+    </button>
+  </div>
+
+  <!-- Bottom-Center Floating Architect Dock -->
+  <nav class="hud-dock" aria-label="Island building controls">
+    <div class="dock-primary">
+      <div id="swatch-group" class="swatch-group" role="radiogroup" aria-label="Architectural color palette"></div>
+      <div class="dock-divider" aria-hidden="true"></div>
+      <div class="mode-group" role="group" aria-label="Tool mode">
+        <button id="tool-build" class="mode-btn active" data-tool="build" title="Build Block (B)">Build</button>
+        <button id="tool-erase" class="mode-btn" data-tool="erase" title="Erase Block (E or Right-Click)">Erase</button>
+      </div>
+    </div>
+    <div class="dock-divider dock-divider-hide-mobile" aria-hidden="true"></div>
+    <div class="dock-actions">
+      <button id="btn-undo" class="action-btn" title="Undo (Z)">Undo</button>
+      <button id="btn-random" class="action-btn" title="Generate Random Island">Random</button>
+      <button id="btn-clear" class="action-btn" title="Clear Island">Clear</button>
+      <button id="btn-share" class="action-btn action-btn-accent" title="Copy Shareable Island URL">Share</button>
+    </div>
+  </nav>
+
+  <!-- Bottom-Right Desktop Hints -->
+  <div class="hud-hints" aria-hidden="true">
+    <span><kbd>L-Click</kbd> Build</span>
+    <span><kbd>R-Click</kbd> Erase</span>
+    <span><kbd>Drag</kbd> Orbit</span>
+    <span><kbd>1-6</kbd> Color</span>
+    <span><kbd>Z</kbd> Undo</span>
+  </div>
+
+  <!-- Subtle Floating Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
