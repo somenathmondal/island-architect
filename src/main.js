@@ -30,6 +30,15 @@ const swatchGroup = document.getElementById('swatch-group');
 const btnAudio = document.getElementById('btn-audio');
 const audioLabel = document.getElementById('audio-label');
 const toastEl = document.getElementById('toast');
+const mobileHintEl = document.getElementById('mobile-hint');
+
+let hintDismissed = false;
+function dismissMobileHint() {
+  if (hintDismissed || !mobileHintEl) return;
+  hintDismissed = true;
+  mobileHintEl.classList.add('dismissed');
+}
+setTimeout(dismissMobileHint, 10000);
 
 let toastTimer = null;
 function showToast(msg) {
@@ -135,6 +144,9 @@ store.onChange((meta) => {
   }
   renderer.shadowMap.needsUpdate = true;
   updateStatsUI();
+  if (meta.type === 'add' || meta.type === 'remove') {
+    dismissMobileHint();
+  }
 });
 
 // Load from URL hash if present, else curated starter coastal village

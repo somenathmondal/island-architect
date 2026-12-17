@@ -642,6 +642,16 @@ html, body {
   }
 }
 
+/* Subtle Mobile Tap-to-Build Hint (hidden on desktop, visible on mobile until first tap) */
+.mobile-hint {
+  display: none;
+}
+
+@keyframes hintPulse {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.45); opacity: 0.4; }
+}
+
 /* Mobile Portrait & Compact Layout (393x852 verified zero-overlap) */
 @media (max-width: 680px) {
   .hud-header {
@@ -760,6 +770,45 @@ html, body {
   .dev-menu-wrap {
     bottom: 116px;
     left: 12px;
+  }
+
+  .mobile-hint {
+    position: fixed;
+    bottom: 121px;
+    right: 12px;
+    z-index: 24;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid rgba(255, 246, 230, 0.24);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: rgba(253, 249, 242, 0.9);
+    font-family: 'Inter', sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+    box-shadow: 0 6px 18px rgba(6, 18, 30, 0.25);
+    transition: opacity 0.45s ease, transform 0.45s ease;
+  }
+
+  .mobile-hint.dismissed {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  .mobile-hint-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #3bc9bd;
+    box-shadow: 0 0 8px rgba(59, 201, 189, 0.85);
+    animation: hintPulse 2.1s ease-in-out infinite;
+    flex-shrink: 0;
   }
 
   .dev-menu {
