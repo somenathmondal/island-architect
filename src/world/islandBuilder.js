@@ -80,6 +80,16 @@ export class IslandBuilder {
     this.lighthouseBeacons = [];
     this.lighthouseCount = 0;
     this.gardenCount = 0;
+    this.currentBeaconLightIntensity = 1.4;
+
+    // Pre-allocated fixed PointLight pool so NUM_POINT_LIGHTS never changes at runtime
+    // (prevents Three.js from synchronously recompiling all 18 MeshStandardMaterials when a lighthouse spawns!)
+    this.beaconLightPool = [];
+    for (let i = 0; i < 4; i++) {
+      const l = new THREE.PointLight(0xffcb6e, 0, 18, 1.5);
+      this.root.add(l);
+      this.beaconLightPool.push(l);
+    }
 
     // Boats bobbing in harbor
     this.boatsGroup = new THREE.Group();
@@ -432,9 +442,12 @@ export class IslandBuilder {
     }
     this.blockInstances.clear();
 
-    // Clear old lighthouses
+    // Clear old lighthouses & mute pooled lights (zero scene light count change!)
     while (this.lighthouseGroup.children.length > 0) {
       this.lighthouseGroup.remove(this.lighthouseGroup.children[0]);
+    }
+    for (let i = 0; i < this.beaconLightPool.length; i++) {
+      this.beaconLightPool[i].intensity = 0;
     }
     this.lighthouseBeacons = [];
     this.lighthouseCount = 0;
@@ -770,10 +783,13 @@ export class IslandBuilder {
     beamB.rotation.x = -0.06;
     beaconPivot.add(beamB);
 
-    // Real warm point light for illuminating surrounding cottages at Golden/Night
-    const light = new THREE.PointLight(0xffcb6e, 0.8, 18, 1.5);
-    light.position.set(0, 0.1, 0);
-    beaconPivot.add(light);
+    // Reuse pre-allocated warm point light from pool (avoids WebGL shader recompile hitch!)
+    const poolIdx = this.lighthouseBeacons.length;
+    const light = poolIdx < this.beaconLightPool.length ? this.beaconLightPool[poolIdx] : null;
+    if (light) {
+      light.position.set(x, drumBaseY + drumH + 0.58, z);
+      light.intensity = this.currentBeaconLightIntensity;
+    }
 
     g.add(beaconPivot);
     this.lighthouseGroup.add(g);
@@ -831,12 +847,13 @@ export class IslandBuilder {
   }
 
   setAtmosphereBlend(windowGlow, beaconIntensity, lightIntensity) {
+    this.currentBeaconLightIntensity = lightIntensity;
     this.mats.windowGlass.emissiveIntensity = windowGlow;
     this.mats.lanternGlow.emissiveIntensity = 0.35 + windowGlow * 1.2;
     this.mats.lighthouseLantern.emissiveIntensity = 0.7 + windowGlow * 1.45;
     this.mats.beaconBeam.uniforms.uIntensity.value = beaconIntensity;
     for (const b of this.lighthouseBeacons) {
-      b.light.intensity = lightIntensity;
+      if (b.light) b.light.intensity = lightIntensity;
     }
   }
 
