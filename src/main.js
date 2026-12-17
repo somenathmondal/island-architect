@@ -14,7 +14,7 @@ import { IslandInteraction } from './systems/interaction.js';
 
 // App state
 const state = {
-  tod: 'midday',
+  tod: 'golden',
   color: PALETTE[0].id,
   tool: 'build',
 };
@@ -58,21 +58,21 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Scene & Camera
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.25, 420);
-// Inviting hero framing showcasing harbor cove, lighthouse headland, pastel cottages & cypress gardens
+// Inviting low-horizon golden-hour hero framing matching the lighthouse & sunset reflection
 function setInitialCamera() {
   const aspect = window.innerWidth / window.innerHeight;
   if (aspect < 0.75) {
-    // Portrait mobile framing: whole island, lighthouse & harbor sit cleanly centered with ocean margin
-    camera.position.set(17.2, 17.8, 25.4);
+    // Portrait mobile framing: low golden horizon behind lighthouse with full island centered
+    camera.position.set(15.2, 7.6, 20.8);
   } else {
-    camera.position.set(11.5, 10.6, 15.2);
+    camera.position.set(10.6, 4.9, 14.5);
   }
 }
 setInitialCamera();
 
 // Smooth OrbitControls clamped cleanly above water
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(-0.3, 1.35, -0.2);
+controls.target.set(-0.3, 1.45, -0.2);
 controls.enableDamping = true;
 controls.dampingFactor = 0.065;
 controls.minDistance = 7.5;

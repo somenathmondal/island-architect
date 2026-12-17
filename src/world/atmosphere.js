@@ -110,11 +110,11 @@ export class CoastalAtmosphere {
     this.ocean = ocean;
     this.builder = builder;
 
-    this.currentPreset = 'midday';
-    this.targetPreset = 'midday';
+    this.currentPreset = 'golden';
+    this.targetPreset = 'golden';
 
-    // Current interpolated state (cloned from midday)
-    this.cur = this._clonePreset(TOD_PRESETS.midday);
+    // Current interpolated state (cloned from golden)
+    this.cur = this._clonePreset(TOD_PRESETS.golden);
 
     this._initLights();
     this._initSkyDome();
