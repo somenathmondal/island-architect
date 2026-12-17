@@ -884,6 +884,35 @@ html, body {
   }
 }
 
+/* Prevent bottom-left About Dev pill from colliding with centered dock on split-screen / DevTools widths */
+@media (max-width: 1260px) {
+  .swatch-label {
+    display: none;
+  }
+
+  .dev-menu-wrap {
+    bottom: 84px;
+    left: 20px;
+  }
+}
+
+@media (max-width: 860px) {
+  .hud-dock {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 10px;
+  }
+
+  .dock-divider-hide-mobile {
+    display: none;
+  }
+
+  .dev-menu-wrap {
+    bottom: 126px;
+    left: 16px;
+  }
+}
+
 /* Subtle Mobile Tap-to-Build Hint (hidden on desktop, visible on mobile until first tap) */
 .mobile-hint {
   display: none;
