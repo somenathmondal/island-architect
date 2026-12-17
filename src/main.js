@@ -59,29 +59,37 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.25, 420);
 // Inviting low-horizon golden-hour hero framing matching the lighthouse & sunset reflection
-function setInitialCamera() {
+function applyResponsiveCamera(resetPosition = false) {
   const aspect = window.innerWidth / window.innerHeight;
-  if (aspect < 0.75) {
-    // Portrait mobile framing: low golden horizon behind lighthouse with full island centered
-    camera.position.set(15.2, 7.6, 20.8);
-  } else {
-    camera.position.set(10.6, 4.9, 14.5);
+  const isPortrait = aspect < 0.78;
+  camera.fov = isPortrait ? 52 : 42;
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+
+  if (resetPosition) {
+    if (isPortrait) {
+      // Portrait mobile framing: entire lighthouse + island + golden horizon uncropped with breathing room
+      camera.position.set(17.8, 7.6, 24.4);
+      controls.target.set(-0.65, 1.85, -0.2);
+    } else {
+      camera.position.set(10.6, 4.9, 14.5);
+      controls.target.set(-0.3, 1.45, -0.2);
+    }
+    controls.update();
   }
 }
-setInitialCamera();
 
 // Smooth OrbitControls clamped cleanly above water
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(-0.3, 1.45, -0.2);
 controls.enableDamping = true;
 controls.dampingFactor = 0.065;
 controls.minDistance = 7.5;
-controls.maxDistance = 38.0;
+controls.maxDistance = 42.0;
 controls.minPolarAngle = 0.18;
 controls.maxPolarAngle = Math.PI * 0.455; // stays gracefully above ocean surface
 controls.panSpeed = 0.7;
 controls.rotateSpeed = 0.78;
-controls.update();
+applyResponsiveCamera(true);
 
 // Clamp pan target inside coastal basin
 const PAN_LIMIT = 11.5;
@@ -277,8 +285,7 @@ window.addEventListener('keydown', (e) => {
 
 // Resize handling
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+  applyResponsiveCamera(false);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
@@ -323,20 +330,29 @@ function animate() {
   renderer.render(scene, camera);
 }
 
-// About Dev menu tap toggle (supports mobile/touch alongside desktop hover)
+// About Dev menu tap toggle (clean toggle on touch, zero sticky focus/hover!)
 const devMenuWrap = document.getElementById('dev-menu-wrap');
 const devBadgeBtn = document.getElementById('dev-badge-btn');
 if (devMenuWrap && devBadgeBtn) {
+  const closeDevMenu = () => {
+    devMenuWrap.classList.remove('open');
+    devBadgeBtn.setAttribute('aria-expanded', 'false');
+    devBadgeBtn.blur();
+  };
   devBadgeBtn.addEventListener('click', (e) => {
+    e.preventDefault();
     e.stopPropagation();
     const isOpen = devMenuWrap.classList.toggle('open');
     devBadgeBtn.setAttribute('aria-expanded', String(isOpen));
+    if (!isOpen) devBadgeBtn.blur();
   });
-  document.addEventListener('click', (e) => {
-    if (!devMenuWrap.contains(e.target)) {
-      devMenuWrap.classList.remove('open');
-      devBadgeBtn.setAttribute('aria-expanded', 'false');
+  document.addEventListener('pointerdown', (e) => {
+    if (devMenuWrap.classList.contains('open') && !devMenuWrap.contains(e.target)) {
+      closeDevMenu();
     }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && devMenuWrap.classList.contains('open')) closeDevMenu();
   });
 }
 

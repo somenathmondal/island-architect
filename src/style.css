@@ -415,13 +415,28 @@ html, body {
   transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
 }
 
-.dev-menu-wrap:hover .dev-menu,
-.dev-menu-wrap:focus-within .dev-menu,
 .dev-menu-wrap.open .dev-menu {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
   transform: translateY(0);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dev-menu-wrap:hover .dev-menu,
+  .dev-menu-wrap:focus-within .dev-menu {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+  .dev-menu-wrap:hover .dev-badge {
+    background: var(--surface-strong);
+    border-color: rgba(255, 246, 230, 0.45);
+  }
+  .dev-menu-wrap:hover .dev-arrow {
+    transform: rotate(180deg);
+  }
 }
 
 .dev-menu-item {
@@ -507,7 +522,6 @@ html, body {
   transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
 }
 
-.dev-menu-wrap:hover .dev-badge,
 .dev-menu-wrap.open .dev-badge {
   background: var(--surface-strong);
   border-color: rgba(255, 246, 230, 0.45);
@@ -530,7 +544,6 @@ html, body {
   transition: transform 0.18s ease;
 }
 
-.dev-menu-wrap:hover .dev-arrow,
 .dev-menu-wrap.open .dev-arrow {
   transform: rotate(180deg);
 }
@@ -708,14 +721,23 @@ html, body {
   }
 
   .dev-menu-wrap {
-    bottom: 118px;
+    bottom: 116px;
     left: 12px;
   }
 
+  .dev-menu {
+    min-width: 196px;
+  }
+
+  .dev-menu-item {
+    padding: 12px 14px;
+    font-size: 11px;
+  }
+
   .dev-badge {
-    padding: 4px 10px 4px 4px;
+    padding: 4px 11px 4px 4px;
     gap: 7px;
-    font-size: 9px;
+    font-size: 9.5px;
   }
 
   .dev-avatar {
