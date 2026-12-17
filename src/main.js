@@ -26,6 +26,7 @@ const loaderFill = document.getElementById('loader-fill');
 const loaderStatus = document.getElementById('loader-status');
 const statBlocks = document.getElementById('stat-blocks');
 const statLighthouses = document.getElementById('stat-lighthouses');
+const statGardens = document.getElementById('stat-gardens');
 const swatchGroup = document.getElementById('swatch-group');
 const swatchLabel = document.getElementById('swatch-label');
 const btnAudio = document.getElementById('btn-audio');
@@ -135,10 +136,15 @@ function updateStatsUI() {
   statBlocks.textContent = `${n} ${n === 1 ? 'BLOCK' : 'BLOCKS'}`;
   const lh = builder.lighthouseCount;
   statLighthouses.textContent = `${lh} ${lh === 1 ? 'LIGHTHOUSE' : 'LIGHTHOUSES'}`;
+  const gd = builder.gardenCount;
+  if (statGardens) {
+    statGardens.textContent = `${gd} ${gd === 1 ? 'GARDEN' : 'GARDENS'}`;
+  }
 }
 
 // Rebuild architecture & shoreline SDF whenever store mutates
 let nudgedPier = false;
+let prevGardenCount = 0;
 store.onChange((meta) => {
   builder.rebuild();
   if (!meta.block || meta.block.y === 0 || meta.type === 'load' || meta.type === 'clear' || meta.type === 'restore') {
@@ -146,13 +152,24 @@ store.onChange((meta) => {
   }
   renderer.shadowMap.needsUpdate = true;
   updateStatsUI();
+
   if (meta.type === 'add' || meta.type === 'remove' || meta.type === 'paint') {
     dismissMobileHint();
   }
-  if (!nudgedPier && meta.type === 'add' && meta.block?.y === 0) {
-    nudgedPier = true;
-    const pal = PALETTE_BY_ID[state.color] || PALETTE_BY_ID.terracotta;
-    showToast(`Stone pier laid — tap it again for a ${pal.name} cottage`);
+
+  if (meta.type === 'load' || meta.type === 'clear' || meta.type === 'restore') {
+    prevGardenCount = builder.gardenCount;
+  } else {
+    const gd = builder.gardenCount;
+    if (gd > prevGardenCount) {
+      const gained = gd - prevGardenCount;
+      showToast(gained > 1 ? `${gained} courtyard gardens sprouted!` : `Courtyard garden sprouted! (${gd} total)`);
+    } else if (!nudgedPier && meta.type === 'add' && meta.block?.y === 0) {
+      nudgedPier = true;
+      const pal = PALETTE_BY_ID[state.color] || PALETTE_BY_ID.terracotta;
+      showToast(`Stone pier laid — tap it again for a ${pal.name} cottage`);
+    }
+    prevGardenCount = gd;
   }
 });
 
