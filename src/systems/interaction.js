@@ -92,7 +92,7 @@ export class IslandInteraction {
     }
 
     if (mode === 'paint') {
-      if (hit.object === this.ocean.raycastDisc) return null;
+      if (hit.object === this.ocean.raycastDisc) return { mode: 'paint_empty' };
       const { q, r, y } = hit.object.userData;
       return { mode: 'paint', q, r, y };
     }
@@ -214,6 +214,8 @@ export class IslandInteraction {
           if (this.onAction) this.onAction('remove', removed);
         }
       }
+    } else if (target.mode === 'paint_empty') {
+      if (this.onAction) this.onAction('paint_empty', target);
     } else if (target.mode === 'paint') {
       const colorId = this.getState().color;
       // If user taps a stone foundation (y=0) under a cottage, repaint story y=1 so it still feels responsive

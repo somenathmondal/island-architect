@@ -205,8 +205,8 @@ const interaction = new IslandInteraction({
   audio,
   getState: () => state,
   onAction: (action) => {
-    if (action === 'paint_foundation') {
-      showToast('Tap a cottage wall or roof to repaint');
+    if (action === 'paint_foundation' || action === 'paint_empty') {
+      showToast('Paint only recolors cottages — tap a wall or roof');
     } else if (action === 'garden_blocked') {
       showToast('Erase buildings on this tile first to plant a garden');
     }
@@ -309,6 +309,7 @@ function setEraseScope(scope, instant = false) {
 }
 
 function setTool(tool, instant = false) {
+  const prevTool = state.tool;
   state.tool = tool;
   if (modeGroup) modeGroup.dataset.activeTool = tool;
   document.querySelectorAll('.mode-btn').forEach((btn) => {
@@ -322,6 +323,9 @@ function setTool(tool, instant = false) {
 
   if (tool === 'erase') {
     requestAnimationFrame(() => syncGlassSlider(eraseScopeGroup, '.scope-btn.active', true));
+  }
+  if (!instant && tool === 'paint' && prevTool !== 'paint') {
+    showToast('Paint mode — tap any cottage wall or roof to recolor');
   }
 
   syncGlassSlider(modeGroup, '.mode-btn.active', instant);

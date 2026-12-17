@@ -428,10 +428,13 @@ export class IslandBuilder {
         angle: def.angle,
         speed: def.speed,
         phase: def.phase,
-        baseX: sx,
-        baseZ: sz,
+        x: sx,
+        z: sz,
+        heading: Math.atan2(-Math.sin(def.angle) * def.speed, Math.cos(def.angle) * def.speed),
       });
     }
+    this.landObstacles = [];
+    this.maxIslandRadius = 5.5;
   }
 
   _createSculptedHullGeometry() {
@@ -935,25 +938,34 @@ export class IslandBuilder {
   }
 
   _repositionBoats() {
-    // Push any sailboat gracefully outward if the user built near its mooring
+    // Cache all y=0 island tiles as obstacle spheres so cruising boats always steer around them!
+    this.landObstacles = [];
+    let maxR = 4.5;
+    for (const b of this.store.blocks.values()) {
+      if (b.y !== 0) continue;
+      const { x, z } = axialToWorld(b.q, b.r);
+      this.landObstacles.push({ x, z });
+      const r = Math.hypot(x, z);
+      if (r > maxR) maxR = r;
+    }
+    this.maxIslandRadius = maxR;
+
+    // If user just built directly on top of a boat, nudge it cleanly out into open water
     for (const boat of this.boats) {
-      let bx = boat.baseX;
-      let bz = boat.baseZ;
-      let maxPush = 0;
-      for (const b of this.store.blocks.values()) {
-        if (b.y !== 0) continue;
-        const { x, z } = axialToWorld(b.q, b.r);
-        const d = Math.hypot(bx - x, bz - z);
-        if (d < 2.6) {
-          const push = 2.6 - d;
-          if (push > maxPush) maxPush = push;
+      for (let pass = 0; pass < 3; pass++) {
+        for (const obs of this.landObstacles) {
+          const dx = boat.x - obs.x;
+          const dz = boat.z - obs.z;
+          const d = Math.hypot(dx, dz) || 0.01;
+          if (d < 2.4) {
+            const push = 2.4 - d;
+            boat.x += (dx / d) * push;
+            boat.z += (dz / d) * push;
+          }
         }
       }
-      const dist = Math.hypot(bx, bz) || 1;
-      boat.curX = bx + (bx / dist) * (maxPush + 0.2);
-      boat.curZ = bz + (bz / dist) * (maxPush + 0.2);
-      boat.group.position.x = boat.curX;
-      boat.group.position.z = boat.curZ;
+      boat.group.position.x = boat.x;
+      boat.group.position.z = boat.z;
     }
   }
 
@@ -1015,20 +1027,83 @@ export class IslandBuilder {
       b.pivot.rotation.y += dt * b.speed;
     }
 
-    // 3) Gently cruise sailboats around the harbor & rock softly on coastal swells
-    for (const boat of this.boats) {
-      const a = boat.angle + elapsed * boat.speed;
-      const r = boat.orbitR + Math.sin(elapsed * 0.25 + boat.phase) * 0.35;
-      const bx = Math.cos(a) * r;
-      const bz = Math.sin(a) * r;
-      const vx = -Math.sin(a) * r * boat.speed;
-      const vz = Math.cos(a) * r * boat.speed;
+    // 3) Cruise sailboats around the harbor with smooth obstacle & peer avoidance
+    for (let i = 0; i < this.boats.length; i++) {
+      const boat = this.boats[i];
+      const rNow = Math.hypot(boat.x, boat.z) || 1;
+      const rx = boat.x / rNow;
+      const rz = boat.z / rNow;
+      const dirSign = boat.speed >= 0 ? 1 : -1;
+      // Tangent direction around harbor
+      const tx = -rz * dirSign;
+      const tz = rx * dirSign;
+
+      // Radial pull toward comfortable open-water orbit outside the island perimeter
+      const targetR = Math.min(14.5, Math.max(boat.orbitR, this.maxIslandRadius + 2.3));
+      const radialPull = (targetR - rNow) * 0.42;
+
+      let steerX = tx * 0.42 + rx * radialPull;
+      let steerZ = tz * 0.42 + rz * radialPull;
+
+      // Smooth repulsion from every pier, dock, garden & seawall tile
+      for (let o = 0; o < this.landObstacles.length; o++) {
+        const obs = this.landObstacles[o];
+        const dx = boat.x - obs.x;
+        const dz = boat.z - obs.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < 10.24 && dSq > 0.0001) { // within 3.2 units
+          const d = Math.sqrt(dSq);
+          const rep = Math.pow((3.2 - d) / 3.2, 1.6) * 2.4;
+          steerX += (dx / d) * rep;
+          steerZ += (dz / d) * rep;
+        }
+      }
+
+      // Gentle separation between sibling sailboats
+      for (let j = 0; j < this.boats.length; j++) {
+        if (i === j) continue;
+        const other = this.boats[j];
+        const dx = boat.x - other.x;
+        const dz = boat.z - other.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < 5.76 && dSq > 0.0001) {
+          const d = Math.sqrt(dSq);
+          const rep = ((2.4 - d) / 2.4) * 1.1;
+          steerX += (dx / d) * rep;
+          steerZ += (dz / d) * rep;
+        }
+      }
+
+      const steerLen = Math.hypot(steerX, steerZ) || 1;
+      const desiredHeading = Math.atan2(steerX / steerLen, steerZ / steerLen);
+      let diff = desiredHeading - boat.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      boat.heading += diff * Math.min(1, dt * 2.2);
+
+      const cruiseSpeed = Math.abs(boat.speed) * boat.orbitR; // ~0.28..0.32 u/s
+      boat.x += Math.sin(boat.heading) * cruiseSpeed * dt;
+      boat.z += Math.cos(boat.heading) * cruiseSpeed * dt;
+
+      // Hard safety clamp so hulls never clip into any pier/garden even during fast turns
+      for (let o = 0; o < this.landObstacles.length; o++) {
+        const obs = this.landObstacles[o];
+        const dx = boat.x - obs.x;
+        const dz = boat.z - obs.z;
+        const dSq = dx * dx + dz * dz;
+        const minClear = 2.35;
+        if (dSq < minClear * minClear && dSq > 0.0001) {
+          const d = Math.sqrt(dSq);
+          boat.x = obs.x + (dx / d) * minClear;
+          boat.z = obs.z + (dz / d) * minClear;
+        }
+      }
 
       const p = elapsed * 1.25 + boat.phase;
-      boat.group.position.set(bx, -0.01 + Math.sin(p) * 0.045, bz);
+      boat.group.position.set(boat.x, -0.01 + Math.sin(p) * 0.045, boat.z);
       boat.group.rotation.order = 'YXZ';
-      boat.group.rotation.y = Math.atan2(vx, vz);
-      boat.group.rotation.z = (boat.speed > 0 ? -0.055 : 0.055) + Math.sin(p * 0.85) * 0.045;
+      boat.group.rotation.y = boat.heading;
+      boat.group.rotation.z = -diff * 0.14 + Math.sin(p * 0.85) * 0.045;
       boat.group.rotation.x = Math.cos(p * 0.7) * 0.038;
 
       if (boat.flag) {
