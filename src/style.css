@@ -389,6 +389,53 @@ html, body {
   background: rgba(235, 134, 94, 0.96);
 }
 
+/* Bottom-Left About Developer Pill */
+.dev-badge {
+  position: fixed;
+  bottom: 22px;
+  left: 22px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 13px 5px 5px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--ink);
+  text-decoration: none;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  box-shadow: 0 6px 20px rgba(6, 18, 30, 0.28);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+}
+
+.dev-badge:hover {
+  background: var(--surface-strong);
+  border-color: rgba(255, 246, 230, 0.45);
+  transform: translateY(-1px);
+}
+
+.dev-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid rgba(255, 246, 230, 0.65);
+  display: block;
+  flex-shrink: 0;
+}
+
+.dev-arrow {
+  color: #f3b17a;
+  font-size: 11px;
+  line-height: 1;
+}
+
 /* Desktop Hints */
 .hud-hints {
   position: fixed;
@@ -559,5 +606,18 @@ html, body {
   .toast {
     top: 90px;
     font-size: 11px;
+  }
+
+  .dev-badge {
+    bottom: 118px;
+    left: 12px;
+    padding: 4px 10px 4px 4px;
+    gap: 7px;
+    font-size: 9px;
+  }
+
+  .dev-avatar {
+    width: 24px;
+    height: 24px;
   }
 }
