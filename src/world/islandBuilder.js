@@ -98,6 +98,7 @@ export class IslandBuilder {
 
     // Spring animation state: blockKey -> { t: 0..1, duration }
     this.springs = new Map();
+    this.lighthouseIntro = null;
     this.blockInstances = new Map(); // blockKey -> Array<{ mesh, idx, basePos, baseRot, baseScale }>
 
     // Splash / dust particles
@@ -552,6 +553,19 @@ export class IslandBuilder {
     this.springs.set(blockKey(q, r, y), { t: 0, duration: 0.42 });
   }
 
+  triggerIntroCascade() {
+    this.springs.clear();
+    for (const b of this.store.blocks.values()) {
+      const dist = Math.hypot(b.q, b.r);
+      const delay = b.y * 0.11 + dist * 0.018;
+      this.springs.set(blockKey(b.q, b.r, b.y), { t: -delay, duration: 0.46 });
+    }
+    this.lighthouseIntro = { t: -0.34, duration: 0.58 };
+    this.lighthouseGroup.position.y = -0.85;
+    this.lighthouseGroup.scale.set(1, 0.001, 1);
+    this._applyAllSprings();
+  }
+
   _push(mesh, key, px, py, pz, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, colorHex = null) {
     const idx = mesh.count;
     if (idx >= mesh.instanceMatrix.count) return;
@@ -979,6 +993,19 @@ export class IslandBuilder {
     for (const [key, anim] of this.springs.entries()) {
       const items = this.blockInstances.get(key);
       if (!items) continue;
+
+      if (anim.t <= 0) {
+        for (const it of items) {
+          DUMMY.position.set(it.px, it.py - 0.65, it.pz);
+          DUMMY.rotation.set(it.rx, it.ry, it.rz);
+          DUMMY.scale.set(0.001, 0.001, 0.001);
+          DUMMY.updateMatrix();
+          it.mesh.setMatrixAt(it.idx, DUMMY.matrix);
+          touched.add(it.mesh);
+        }
+        continue;
+      }
+
       // Snappy spring overshoot curve
       const u = Math.min(1, anim.t / anim.duration);
       const elastic = u >= 1 ? 1 : 1 - Math.exp(-7.5 * u) * Math.cos(11.5 * u);
@@ -1024,6 +1051,25 @@ export class IslandBuilder {
       }
       this._applyAllSprings();
       for (const key of done) this.springs.delete(key);
+    }
+
+    // 1b) Update lighthouse intro rise
+    if (this.lighthouseIntro) {
+      this.lighthouseIntro.t += dt;
+      if (this.lighthouseIntro.t <= 0) {
+        this.lighthouseGroup.position.y = -0.85;
+        this.lighthouseGroup.scale.set(1, 0.001, 1);
+      } else {
+        const u = Math.min(1, this.lighthouseIntro.t / this.lighthouseIntro.duration);
+        const elastic = u >= 1 ? 1 : 1 - Math.exp(-7.0 * u) * Math.cos(10.5 * u);
+        this.lighthouseGroup.position.y = (1 - Math.min(1, u * 1.35)) * -0.75;
+        this.lighthouseGroup.scale.set(1, Math.max(0.01, elastic), 1);
+        if (u >= 1) {
+          this.lighthouseGroup.position.y = 0;
+          this.lighthouseGroup.scale.set(1, 1, 1);
+          this.lighthouseIntro = null;
+        }
+      }
     }
 
     // 2) Rotate lighthouse beacons smoothly

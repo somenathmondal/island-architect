@@ -81,6 +81,16 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.25, 420);
 // Inviting low-horizon golden-hour hero framing matching the lighthouse & sunset reflection
+const introCamera = {
+  active: false,
+  t: 0,
+  duration: 1.15,
+  startPos: new THREE.Vector3(),
+  endPos: new THREE.Vector3(),
+  startTarget: new THREE.Vector3(),
+  endTarget: new THREE.Vector3(),
+};
+
 function applyResponsiveCamera(resetPosition = false) {
   const aspect = window.innerWidth / window.innerHeight;
   const isPortrait = aspect < 0.78;
@@ -91,12 +101,18 @@ function applyResponsiveCamera(resetPosition = false) {
   if (resetPosition) {
     if (isPortrait) {
       // Portrait mobile framing: entire lighthouse + island + golden horizon uncropped with breathing room
-      camera.position.set(17.8, 7.6, 24.4);
-      controls.target.set(-0.65, 1.85, -0.2);
+      introCamera.startPos.set(22.4, 16.2, 29.8);
+      introCamera.endPos.set(17.8, 7.6, 24.4);
+      introCamera.startTarget.set(-0.65, 2.4, -0.2);
+      introCamera.endTarget.set(-0.65, 1.85, -0.2);
     } else {
-      camera.position.set(10.6, 4.9, 14.5);
-      controls.target.set(-0.3, 1.45, -0.2);
+      introCamera.startPos.set(15.2, 12.8, 21.6);
+      introCamera.endPos.set(10.6, 4.9, 14.5);
+      introCamera.startTarget.set(-0.3, 2.1, -0.2);
+      introCamera.endTarget.set(-0.3, 1.45, -0.2);
     }
+    camera.position.copy(introCamera.startPos);
+    controls.target.copy(introCamera.startTarget);
     controls.update();
   }
 }
@@ -115,6 +131,9 @@ applyResponsiveCamera(true);
 
 // Clamp pan target inside coastal basin
 const PAN_LIMIT = 11.5;
+controls.addEventListener('start', () => {
+  introCamera.active = false;
+});
 controls.addEventListener('change', () => {
   controls.target.x = Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, controls.target.x));
   controls.target.z = Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, controls.target.z));
@@ -490,10 +509,19 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 
+  if (introCamera.active) {
+    introCamera.t = Math.min(introCamera.duration, introCamera.t + dt);
+    const u = introCamera.t / introCamera.duration;
+    const ease = 1 - Math.pow(1 - u, 3);
+    camera.position.lerpVectors(introCamera.startPos, introCamera.endPos, ease);
+    controls.target.lerpVectors(introCamera.startTarget, introCamera.endTarget, ease);
+    if (u >= 1) introCamera.active = false;
+  }
+
   controls.update();
   ocean.update(elapsed);
   const sunMoved = atmosphere.update(dt, elapsed);
-  const hasSprings = builder.springs.size > 0;
+  const hasSprings = builder.springs.size > 0 || Boolean(builder.lighthouseIntro);
   builder.update(dt, elapsed);
   seabirds.update(elapsed);
   interaction.update(elapsed);
@@ -536,5 +564,10 @@ if (devMenuWrap && devBadgeBtn) {
 loaderFill.style.width = '100%';
 animate();
 requestAnimationFrame(() => {
-  setTimeout(() => loader.classList.add('hidden'), 180);
+  setTimeout(() => {
+    loader.classList.add('hidden');
+    introCamera.active = true;
+    introCamera.t = 0;
+    builder.triggerIntroCascade();
+  }, 180);
 });
