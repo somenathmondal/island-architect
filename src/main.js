@@ -84,7 +84,7 @@ const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerH
 const introCamera = {
   active: false,
   t: 0,
-  duration: 1.15,
+  duration: 3.0,
   startPos: new THREE.Vector3(),
   endPos: new THREE.Vector3(),
   startTarget: new THREE.Vector3(),

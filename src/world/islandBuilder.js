@@ -557,10 +557,10 @@ export class IslandBuilder {
     this.springs.clear();
     for (const b of this.store.blocks.values()) {
       const dist = Math.hypot(b.q, b.r);
-      const delay = b.y * 0.11 + dist * 0.018;
-      this.springs.set(blockKey(b.q, b.r, b.y), { t: -delay, duration: 0.46 });
+      const delay = b.y * 0.52 + dist * 0.14;
+      this.springs.set(blockKey(b.q, b.r, b.y), { t: -delay, duration: 0.62 });
     }
-    this.lighthouseIntro = { t: -0.34, duration: 0.58 };
+    this.lighthouseIntro = { t: -1.65, duration: 1.15 };
     this.lighthouseGroup.position.y = -0.85;
     this.lighthouseGroup.scale.set(1, 0.001, 1);
     this._applyAllSprings();
