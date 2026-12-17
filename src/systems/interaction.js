@@ -97,6 +97,16 @@ export class IslandInteraction {
       return { mode: 'paint', q, r, y };
     }
 
+    if (mode === 'garden') {
+      if (hit.object === this.ocean.raycastDisc) {
+        const { q, r } = worldToAxial(hit.point.x, hit.point.z);
+        if (!isValidCell(q, r)) return null;
+        return { mode: 'garden', q, r, y: 0 };
+      }
+      const { q, r, y } = hit.object.userData;
+      return { mode: 'garden', q, r, y };
+    }
+
     // Build mode
     if (hit.object === this.ocean.raycastDisc) {
       const { q, r } = worldToAxial(hit.point.x, hit.point.z);
@@ -163,6 +173,10 @@ export class IslandInteraction {
       this.ghostFillMat.color.set(pal.hex);
       this.ghostFillMat.opacity = 0.45;
       this.ghostEdgeMat.color.set(pal.roofHex);
+    } else if (mode === 'garden') {
+      this.ghostFillMat.color.setHex(0x569652);
+      this.ghostFillMat.opacity = 0.48;
+      this.ghostEdgeMat.color.setHex(0xb8f2a6);
     } else {
       const pal = PALETTE_BY_ID[this.getState().color] || PALETTE_BY_ID.terracotta;
       this.ghostFillMat.color.set(isBase ? '#ece2cf' : pal.hex);
@@ -201,6 +215,20 @@ export class IslandInteraction {
           this.audio.playPlace(painted.y, false);
           if (this.onAction) this.onAction('paint', painted);
         }
+      }
+    } else if (target.mode === 'garden') {
+      const res = this.store.toggleGarden(target.q, target.r, this.getState().color);
+      if (res.status === 'blocked') {
+        if (this.onAction) this.onAction('garden_blocked', target);
+      } else if (res.block) {
+        this.builder.triggerSpring(res.block.q, res.block.r, 0);
+        this.builder.spawnBurst(res.block.q, res.block.r, 0, res.status === 'planted' ? 0x569652 : 0xe8dfd0, res.block.y === 0);
+        if (res.status === 'planted') {
+          this.audio.playPlace(1, false);
+        } else {
+          this.audio.playRemove(0);
+        }
+        if (this.onAction) this.onAction('garden', res);
       }
     } else {
       const colorId = this.getState().color;

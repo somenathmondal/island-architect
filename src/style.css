@@ -359,6 +359,11 @@ html, body {
   color: #0b262c;
 }
 
+.mode-btn.active[data-tool="garden"] {
+  background: #5ca658;
+  color: #0c1f0c;
+}
+
 .mode-btn.active[data-tool="paint"] {
   background: #f3b17a;
   color: #211208;
@@ -756,7 +761,7 @@ html, body {
   }
 
   .swatch-group {
-    gap: 5px;
+    gap: 4px;
   }
 
   .swatch-label {
@@ -764,8 +769,8 @@ html, body {
   }
 
   .swatch-btn {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
   }
 
   .dock-divider-hide-mobile {
@@ -773,8 +778,8 @@ html, body {
   }
 
   .mode-btn {
-    font-size: 10px;
-    padding: 5px 8px;
+    font-size: 9.5px;
+    padding: 5px 6px;
   }
 
   .dock-actions {

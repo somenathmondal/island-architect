@@ -142,7 +142,9 @@ export class IslandStore {
   snapshot() {
     const arr = [];
     for (const b of this.blocks.values()) {
-      arr.push({ q: b.q, r: b.r, y: b.y, color: b.color });
+      const entry = { q: b.q, r: b.r, y: b.y, color: b.color };
+      if (b.garden) entry.garden = true;
+      arr.push(entry);
     }
     return arr;
   }
@@ -185,6 +187,7 @@ export class IslandStore {
   isCourtyardGarden(q, r) {
     if (!this.hasBlock(q, r, 0)) return false;
     if (this.hasBlock(q, r, 1)) return false;
+    if (this.getBlock(q, r, 0)?.garden) return true;
     const groundNeighbors = this.countNeighbors(q, r, 0);
     const wallNeighbors = this.countNeighbors(q, r, 1);
     return groundNeighbors >= 5 || (groundNeighbors >= 4 && wallNeighbors >= 2) || wallNeighbors >= 3;
@@ -243,6 +246,34 @@ export class IslandStore {
     return updated;
   }
 
+  toggleGarden(q, r, colorId = 'terracotta') {
+    if (!isValidCell(q, r)) return { status: 'invalid' };
+    if (this.hasBlock(q, r, 1)) return { status: 'blocked' };
+
+    const key = blockKey(q, r, 0);
+    const existing = this.blocks.get(key);
+    this.pushHistory();
+
+    if (!existing) {
+      const block = {
+        q,
+        r,
+        y: 0,
+        color: PALETTE_BY_ID[colorId] ? colorId : 'terracotta',
+        garden: true,
+      };
+      this.blocks.set(key, block);
+      this.emit({ type: 'garden', block, created: true });
+      return { status: 'planted', block };
+    }
+
+    const updated = { ...existing, garden: !existing.garden };
+    if (!updated.garden) delete updated.garden;
+    this.blocks.set(key, updated);
+    this.emit({ type: 'garden', block: updated, created: false });
+    return { status: updated.garden ? 'planted' : 'cleared', block: updated };
+  }
+
   undo() {
     if (this.history.length === 0) return false;
     const prev = this.history.pop();
@@ -269,12 +300,14 @@ export class IslandStore {
       if (!isValidCell(item.q, item.r)) continue;
       if (item.y < 0 || item.y >= MAX_LEVELS) continue;
       const color = PALETTE_BY_ID[item.color] ? item.color : PALETTE[0].id;
-      this.blocks.set(blockKey(item.q, item.r, item.y), {
+      const entry = {
         q: item.q,
         r: item.r,
         y: item.y,
         color,
-      });
+      };
+      if (item.y === 0 && item.garden) entry.garden = true;
+      this.blocks.set(blockKey(item.q, item.r, item.y), entry);
     }
     // Enforce no floating gaps
     for (const b of [...this.blocks.values()]) {
@@ -295,7 +328,7 @@ export class IslandStore {
     const bytes = new Uint8Array(list.length * 2);
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
-      const ci = (PALETTE_BY_ID[b.color]?.index ?? 0) & 7;
+      const ci = (b.y === 0 && b.garden) ? 7 : ((PALETTE_BY_ID[b.color]?.index ?? 0) & 7);
       bytes[i * 2] = (((b.q + 10) & 31) << 3) | (b.y & 7);
       bytes[i * 2 + 1] = (((b.r + 10) & 31) << 3) | ci;
     }
@@ -321,7 +354,9 @@ export class IslandStore {
         const r = (b1 >> 3) - 10;
         const ci = b1 & 7;
         if (!isValidCell(q, r) || y >= MAX_LEVELS) continue;
-        blocks.push({ q, r, y, color: PALETTE[ci % PALETTE.length].id });
+        const isGarden = y === 0 && ci === 7;
+        const color = PALETTE[ci % PALETTE.length].id;
+        blocks.push(isGarden ? { q, r, y, color, garden: true } : { q, r, y, color });
       }
       return blocks.length > 0 ? blocks : null;
     } catch {

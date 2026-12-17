@@ -153,7 +153,7 @@ store.onChange((meta) => {
   renderer.shadowMap.needsUpdate = true;
   updateStatsUI();
 
-  if (meta.type === 'add' || meta.type === 'remove' || meta.type === 'paint') {
+  if (meta.type === 'add' || meta.type === 'remove' || meta.type === 'paint' || meta.type === 'garden') {
     dismissMobileHint();
   }
 
@@ -196,6 +196,8 @@ const interaction = new IslandInteraction({
   onAction: (action) => {
     if (action === 'paint_foundation') {
       showToast('Tap a cottage wall or roof to repaint');
+    } else if (action === 'garden_blocked') {
+      showToast('Erase buildings on this tile first to plant a garden');
     }
   },
 });
@@ -321,6 +323,8 @@ window.addEventListener('keydown', (e) => {
     if (PALETTE[idx]) setColor(PALETTE[idx].id);
   } else if (k === 'b') {
     setTool('build');
+  } else if (k === 'g') {
+    setTool('garden');
   } else if (k === 'p') {
     setTool('paint');
   } else if (k === 'e') {
