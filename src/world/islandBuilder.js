@@ -335,9 +335,9 @@ export class IslandBuilder {
     wakeGeo.scale(0.85, 1, 1.75);
 
     const boatDefs = [
-      { orbitR: 7.4, angle: 0.72, speed: 0.042, scale: 0.94, phase: 0.0, color: 0xc9523b },
-      { orbitR: 8.6, angle: 2.38, speed: -0.034, scale: 0.88, phase: 2.1, color: 0x2f6089 },
-      { orbitR: 9.4, angle: -0.45, speed: 0.030, scale: 0.84, phase: 4.3, color: 0x418273 },
+      { orbitR: 8.6, angle: 0.72, speed: 0.040, scale: 0.94, phase: 0.0, color: 0xc9523b },
+      { orbitR: 9.2, angle: 2.38, speed: -0.034, scale: 0.88, phase: 2.1, color: 0x2f6089 },
+      { orbitR: 9.8, angle: -0.45, speed: 0.030, scale: 0.84, phase: 4.3, color: 0x418273 },
     ];
 
     for (const def of boatDefs) {
@@ -427,6 +427,9 @@ export class IslandBuilder {
         orbitR: def.orbitR,
         angle: def.angle,
         speed: def.speed,
+        dir: def.speed >= 0 ? 1 : -1,
+        curSpeed: Math.abs(def.speed) * def.orbitR,
+        flipCooldown: 0,
         phase: def.phase,
         x: sx,
         z: sz,
@@ -950,15 +953,16 @@ export class IslandBuilder {
     }
     this.maxIslandRadius = maxR;
 
-    // If user just built directly on top of a boat, nudge it cleanly out into open water
+    // If user just built directly on top of a boat, nudge it cleanly out into open water (clearing docks!)
+    const MIN_CLEAR = 2.85;
     for (const boat of this.boats) {
       for (let pass = 0; pass < 3; pass++) {
         for (const obs of this.landObstacles) {
           const dx = boat.x - obs.x;
           const dz = boat.z - obs.z;
           const d = Math.hypot(dx, dz) || 0.01;
-          if (d < 2.4) {
-            const push = 2.4 - d;
+          if (d < MIN_CLEAR) {
+            const push = MIN_CLEAR - d;
             boat.x += (dx / d) * push;
             boat.z += (dz / d) * push;
           }
@@ -1027,23 +1031,57 @@ export class IslandBuilder {
       b.pivot.rotation.y += dt * b.speed;
     }
 
-    // 3) Cruise sailboats around the harbor with smooth obstacle & peer avoidance
+    // 3) Cruise sailboats around the harbor: decelerate to a stop if an obstacle appears ahead, then turn & sail opposite!
+    const MIN_CLEAR = 2.85;
     for (let i = 0; i < this.boats.length; i++) {
       const boat = this.boats[i];
+      if (boat.flipCooldown > 0) boat.flipCooldown = Math.max(0, boat.flipCooldown - dt);
+
+      const fwdX = Math.sin(boat.heading);
+      const fwdZ = Math.cos(boat.heading);
+
+      // Forward obstacle sensor: detect piers/gardens/docks ahead in boat's path
+      let minAheadDist = 99;
+      for (let o = 0; o < this.landObstacles.length; o++) {
+        const obs = this.landObstacles[o];
+        const toX = obs.x - boat.x;
+        const toZ = obs.z - boat.z;
+        const d = Math.hypot(toX, toZ);
+        if (d < 4.8 && d > 0.001) {
+          const ahead = (toX * fwdX + toZ * fwdZ) / d;
+          if (ahead > 0.25 && d < minAheadDist) {
+            minAheadDist = d;
+          }
+        }
+      }
+
+      // If an obstacle is built/detected in front, decelerate smoothly toward 0 and flip to opposite direction!
+      const maxCruise = Math.abs(boat.speed) * boat.orbitR;
+      let targetSpeed = maxCruise;
+      if (minAheadDist < 4.6) {
+        const brakeFactor = Math.max(0, Math.min(1, (minAheadDist - 3.0) / 1.6));
+        targetSpeed = maxCruise * brakeFactor;
+        if (minAheadDist < 3.65 && boat.flipCooldown <= 0) {
+          boat.dir = -boat.dir;
+          boat.flipCooldown = 2.4;
+        }
+      }
+
+      // Smooth deceleration & acceleration
+      const speedLerp = targetSpeed < boat.curSpeed ? 5.5 : 1.8;
+      boat.curSpeed += (targetSpeed - boat.curSpeed) * Math.min(1, dt * speedLerp);
+
       const rNow = Math.hypot(boat.x, boat.z) || 1;
       const rx = boat.x / rNow;
       const rz = boat.z / rNow;
-      const dirSign = boat.speed >= 0 ? 1 : -1;
-      // Tangent direction around harbor
-      const tx = -rz * dirSign;
-      const tz = rx * dirSign;
+      const tx = -rz * boat.dir;
+      const tz = rx * boat.dir;
 
-      // Radial pull toward comfortable open-water orbit outside the island perimeter
-      const targetR = Math.min(14.5, Math.max(boat.orbitR, this.maxIslandRadius + 2.3));
-      const radialPull = (targetR - rNow) * 0.42;
+      const targetR = Math.min(15.0, Math.max(boat.orbitR, this.maxIslandRadius + 2.8));
+      const radialPull = (targetR - rNow) * 0.45;
 
-      let steerX = tx * 0.42 + rx * radialPull;
-      let steerZ = tz * 0.42 + rz * radialPull;
+      let steerX = tx * 0.48 + rx * radialPull;
+      let steerZ = tz * 0.48 + rz * radialPull;
 
       // Smooth repulsion from every pier, dock, garden & seawall tile
       for (let o = 0; o < this.landObstacles.length; o++) {
@@ -1051,9 +1089,9 @@ export class IslandBuilder {
         const dx = boat.x - obs.x;
         const dz = boat.z - obs.z;
         const dSq = dx * dx + dz * dz;
-        if (dSq < 10.24 && dSq > 0.0001) { // within 3.2 units
+        if (dSq < 12.96 && dSq > 0.0001) { // within 3.6 units
           const d = Math.sqrt(dSq);
-          const rep = Math.pow((3.2 - d) / 3.2, 1.6) * 2.4;
+          const rep = Math.pow((3.6 - d) / 3.6, 1.5) * 2.8;
           steerX += (dx / d) * rep;
           steerZ += (dz / d) * rep;
         }
@@ -1066,9 +1104,9 @@ export class IslandBuilder {
         const dx = boat.x - other.x;
         const dz = boat.z - other.z;
         const dSq = dx * dx + dz * dz;
-        if (dSq < 5.76 && dSq > 0.0001) {
+        if (dSq < 6.76 && dSq > 0.0001) {
           const d = Math.sqrt(dSq);
-          const rep = ((2.4 - d) / 2.4) * 1.1;
+          const rep = ((2.6 - d) / 2.6) * 1.2;
           steerX += (dx / d) * rep;
           steerZ += (dz / d) * rep;
         }
@@ -1079,23 +1117,23 @@ export class IslandBuilder {
       let diff = desiredHeading - boat.heading;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      boat.heading += diff * Math.min(1, dt * 2.2);
+      // Turn quickly when braking/reversing, smoothly when cruising
+      const turnRate = boat.curSpeed < maxCruise * 0.4 ? 3.8 : 2.1;
+      boat.heading += diff * Math.min(1, dt * turnRate);
 
-      const cruiseSpeed = Math.abs(boat.speed) * boat.orbitR; // ~0.28..0.32 u/s
-      boat.x += Math.sin(boat.heading) * cruiseSpeed * dt;
-      boat.z += Math.cos(boat.heading) * cruiseSpeed * dt;
+      boat.x += Math.sin(boat.heading) * boat.curSpeed * dt;
+      boat.z += Math.cos(boat.heading) * boat.curSpeed * dt;
 
-      // Hard safety clamp so hulls never clip into any pier/garden even during fast turns
+      // Hard safety clamp so hulls/sails never clip into any pier, dock, or garden
       for (let o = 0; o < this.landObstacles.length; o++) {
         const obs = this.landObstacles[o];
         const dx = boat.x - obs.x;
         const dz = boat.z - obs.z;
         const dSq = dx * dx + dz * dz;
-        const minClear = 2.35;
-        if (dSq < minClear * minClear && dSq > 0.0001) {
+        if (dSq < MIN_CLEAR * MIN_CLEAR && dSq > 0.0001) {
           const d = Math.sqrt(dSq);
-          boat.x = obs.x + (dx / d) * minClear;
-          boat.z = obs.z + (dz / d) * minClear;
+          boat.x = obs.x + (dx / d) * MIN_CLEAR;
+          boat.z = obs.z + (dz / d) * MIN_CLEAR;
         }
       }
 
@@ -1103,15 +1141,17 @@ export class IslandBuilder {
       boat.group.position.set(boat.x, -0.01 + Math.sin(p) * 0.045, boat.z);
       boat.group.rotation.order = 'YXZ';
       boat.group.rotation.y = boat.heading;
-      boat.group.rotation.z = -diff * 0.14 + Math.sin(p * 0.85) * 0.045;
+      boat.group.rotation.z = -diff * 0.12 + Math.sin(p * 0.85) * 0.045;
       boat.group.rotation.x = Math.cos(p * 0.7) * 0.038;
 
       if (boat.flag) {
         boat.flag.rotation.y = Math.sin(elapsed * 5.2 + boat.phase) * 0.18;
       }
       if (boat.wake) {
-        const pulse = 0.96 + Math.sin(elapsed * 2.4 + boat.phase) * 0.08;
+        const speedRatio = Math.min(1, boat.curSpeed / Math.max(0.01, maxCruise));
+        const pulse = (0.86 + 0.12 * speedRatio) + Math.sin(elapsed * 2.4 + boat.phase) * 0.06 * speedRatio;
         boat.wake.scale.set(pulse, 1, pulse);
+        boat.wake.material.opacity = 0.12 + 0.18 * speedRatio;
       }
     }
 
