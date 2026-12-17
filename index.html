@@ -25,7 +25,7 @@
 
   <!-- Top-Left Editorial Title & Compact Stats -->
   <header class="hud-header">
-    <div class="hud-kicker">THREE.JS · COASTAL DIORAMA</div>
+    <div class="hud-kicker">COASTAL VILLAGE SANDBOX · BUILD &amp; SHARE</div>
     <h1 class="hud-title">Island <em>Architect</em></h1>
     <div class="hud-stats">
       <span id="stat-blocks">0 BLOCKS</span>
@@ -57,15 +57,50 @@
         <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
       </svg>
     </button>
+    <button id="btn-help" class="icon-btn audio-icon-btn" title="How It Works (?)" aria-label="How Island Architect Works" aria-expanded="false">
+      <span class="help-q">?</span>
+    </button>
   </div>
+
+  <!-- Sleek Liquid Glass Guide Popover -->
+  <aside id="guide-popover" class="guide-popover" aria-hidden="true">
+    <div class="guide-header">
+      <span class="guide-kicker">HOW IT WORKS</span>
+      <button type="button" id="guide-close" class="guide-close" aria-label="Close guide">×</button>
+    </div>
+    <p class="guide-lead">Tap water &amp; rooftops to sculpt a living coastal village — architecture adapts automatically:</p>
+    <ul class="guide-list">
+      <li><strong>Tap Water</strong><span>Lays a stone seawall &amp; pier</span></li>
+      <li><strong>Stack 2–3</strong><span>Raises painted coastal cottages</span></li>
+      <li><strong>Stack 4+</strong><span>Transforms into a Lighthouse</span></li>
+      <li><strong>Garden / Enclose</strong><span>Sprouts cypress &amp; blossom yards</span></li>
+      <li><strong>Share Link</strong><span>Saves your whole island in the URL</span></li>
+    </ul>
+  </aside>
 
   <!-- Bottom-Center Floating Architect Dock -->
   <nav class="hud-dock" aria-label="Island building controls">
     <div class="dock-primary">
-      <div class="palette-wrap">
+      <!-- Context-aware left slot: Cottage Paint (Build/Paint) | Flora (Garden) | Scope (Erase) -->
+      <div class="palette-wrap" id="slot-paint">
         <div id="swatch-group" class="swatch-group" role="radiogroup" aria-label="Cottage paint color palette"></div>
         <span id="swatch-label" class="swatch-label">Terracotta</span>
       </div>
+
+      <div class="palette-wrap is-hidden" id="slot-garden">
+        <div id="garden-group" class="swatch-group" role="radiogroup" aria-label="Garden flora theme"></div>
+        <span id="garden-label" class="swatch-label">Cypress</span>
+      </div>
+
+      <div class="erase-scope-wrap is-hidden" id="slot-erase">
+        <span class="scope-kicker">ERASE</span>
+        <div class="scope-group" id="erase-scope-group" role="group" aria-label="Erase scope">
+          <span class="ios-glass-thumb ios-glass-thumb-scope" aria-hidden="true"></span>
+          <button type="button" class="scope-btn active" data-scope="block" title="Remove single block">Block</button>
+          <button type="button" class="scope-btn" data-scope="tower" title="Demolish entire column">Tower</button>
+        </div>
+      </div>
+
       <div class="dock-divider" aria-hidden="true"></div>
       <div class="mode-group" id="mode-group" data-active-tool="build" role="group" aria-label="Tool mode">
         <span class="ios-glass-thumb ios-glass-thumb-mode" aria-hidden="true"></span>
@@ -80,7 +115,7 @@
       <button id="btn-undo" class="action-btn" title="Undo (Z)">Undo</button>
       <button id="btn-random" class="action-btn" title="Generate Random Island">Random</button>
       <button id="btn-clear" class="action-btn" title="Clear Island">Clear</button>
-      <button id="btn-share" class="action-btn action-btn-accent" title="Copy Shareable Island URL">Share</button>
+      <button id="btn-share" class="action-btn action-btn-accent" title="Copy Shareable Island URL — anyone with the link opens your island!">Share Link</button>
     </div>
   </nav>
 

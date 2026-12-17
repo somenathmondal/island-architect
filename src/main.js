@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
-import { PALETTE, PALETTE_BY_ID } from './world/palette.js';
+import { PALETTE, PALETTE_BY_ID, GARDEN_STYLES, GARDEN_STYLE_BY_ID } from './world/palette.js';
 import { createProceduralTextures } from './world/textures.js';
 import { IslandStore } from './world/hexGrid.js';
 import { createStarterVillage, createRandomIsland } from './world/presets.js';
@@ -16,6 +16,8 @@ import { IslandInteraction } from './systems/interaction.js';
 const state = {
   tod: 'golden',
   color: PALETTE[0].id,
+  gardenStyle: GARDEN_STYLES[0].id,
+  eraseScope: 'block',
   tool: 'build',
 };
 
@@ -29,7 +31,16 @@ const statLighthouses = document.getElementById('stat-lighthouses');
 const statGardens = document.getElementById('stat-gardens');
 const swatchGroup = document.getElementById('swatch-group');
 const swatchLabel = document.getElementById('swatch-label');
+const gardenGroup = document.getElementById('garden-group');
+const gardenLabel = document.getElementById('garden-label');
+const slotPaint = document.getElementById('slot-paint');
+const slotGarden = document.getElementById('slot-garden');
+const slotErase = document.getElementById('slot-erase');
+const eraseScopeGroup = document.getElementById('erase-scope-group');
 const btnAudio = document.getElementById('btn-audio');
+const btnHelp = document.getElementById('btn-help');
+const guidePopover = document.getElementById('guide-popover');
+const guideClose = document.getElementById('guide-close');
 const audioLabel = document.getElementById('audio-label');
 const toastEl = document.getElementById('toast');
 const mobileHintEl = document.getElementById('mobile-hint');
@@ -257,12 +268,62 @@ function syncGlassSlider(groupEl, activeSelector, instant = false) {
   }
 }
 
+function buildGardenSwatches() {
+  if (!gardenGroup) return;
+  gardenGroup.innerHTML = '';
+  for (const g of GARDEN_STYLES) {
+    const btn = document.createElement('button');
+    btn.className = 'swatch-btn' + (g.id === state.gardenStyle ? ' active' : '');
+    btn.style.setProperty('--swatch-color', g.hex);
+    btn.style.setProperty('--roof-color', g.accentHex);
+    btn.dataset.garden = g.id;
+    btn.title = `Garden Flora: ${g.name}`;
+    btn.setAttribute('aria-label', `${g.name} garden style`);
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(g.id === state.gardenStyle));
+    btn.addEventListener('click', () => setGardenStyle(g.id, true));
+    gardenGroup.appendChild(btn);
+  }
+}
+
+function setGardenStyle(styleId, announce = false) {
+  state.gardenStyle = styleId;
+  const g = GARDEN_STYLE_BY_ID[styleId] || GARDEN_STYLE_BY_ID.cypress;
+  if (gardenLabel) gardenLabel.textContent = g.name;
+  gardenGroup?.querySelectorAll('.swatch-btn').forEach((btn) => {
+    const active = btn.dataset.garden === styleId;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+  if (announce && window.innerWidth <= 680) {
+    showToast(`${g.name} garden flora`);
+  }
+}
+
+function setEraseScope(scope, instant = false) {
+  state.eraseScope = scope;
+  eraseScopeGroup?.querySelectorAll('.scope-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.scope === scope);
+  });
+  syncGlassSlider(eraseScopeGroup, '.scope-btn.active', instant);
+}
+
 function setTool(tool, instant = false) {
   state.tool = tool;
   if (modeGroup) modeGroup.dataset.activeTool = tool;
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tool === tool);
   });
+
+  // Morph left tray contextually for Build/Paint vs Garden vs Erase!
+  slotPaint?.classList.toggle('is-hidden', tool === 'garden' || tool === 'erase');
+  slotGarden?.classList.toggle('is-hidden', tool !== 'garden');
+  slotErase?.classList.toggle('is-hidden', tool !== 'erase');
+
+  if (tool === 'erase') {
+    requestAnimationFrame(() => syncGlassSlider(eraseScopeGroup, '.scope-btn.active', true));
+  }
+
   syncGlassSlider(modeGroup, '.mode-btn.active', instant);
   canvas.style.cursor = tool === 'erase' ? 'cell' : tool === 'paint' ? 'pointer' : 'crosshair';
 }
@@ -277,10 +338,12 @@ function setTimeOfDay(tod, instant = false) {
 }
 
 buildSwatches();
+buildGardenSwatches();
 // Initialize Liquid Glass sliders without initial slide-in jump
 requestAnimationFrame(() => {
   syncGlassSlider(todGroup, '.pill-btn.active', true);
   syncGlassSlider(modeGroup, '.mode-btn.active', true);
+  syncGlassSlider(eraseScopeGroup, '.scope-btn.active', true);
 });
 
 // Bind HUD buttons
@@ -291,6 +354,30 @@ document.querySelectorAll('[data-tod]').forEach((btn) => {
 document.querySelectorAll('.mode-btn').forEach((btn) => {
   btn.addEventListener('click', () => setTool(btn.dataset.tool));
 });
+
+eraseScopeGroup?.querySelectorAll('.scope-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setEraseScope(btn.dataset.scope));
+});
+
+if (btnHelp && guidePopover) {
+  const toggleGuide = (force) => {
+    const open = typeof force === 'boolean' ? force : !guidePopover.classList.contains('open');
+    guidePopover.classList.toggle('open', open);
+    guidePopover.setAttribute('aria-hidden', String(!open));
+    btnHelp.setAttribute('aria-expanded', String(open));
+    btnHelp.classList.toggle('active', open);
+  };
+  btnHelp.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleGuide();
+  });
+  guideClose?.addEventListener('click', () => toggleGuide(false));
+  document.addEventListener('pointerdown', (e) => {
+    if (guidePopover.classList.contains('open') && !guidePopover.contains(e.target) && e.target !== btnHelp) {
+      toggleGuide(false);
+    }
+  });
+}
 
 btnAudio.addEventListener('click', () => {
   const on = audio.toggle();
@@ -337,7 +424,7 @@ document.getElementById('btn-share').addEventListener('click', async () => {
   const url = window.location.href;
   try {
     await navigator.clipboard.writeText(url);
-    showToast('Shareable island URL copied!');
+    showToast('Island URL copied — send it so anyone can explore & build!');
   } catch {
     showToast('Island encoded in page URL!');
   }

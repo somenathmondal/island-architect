@@ -12,7 +12,7 @@ import {
   blockKey,
   hashCoord,
 } from './hexGrid.js';
-import { PALETTE_BY_ID } from './palette.js';
+import { PALETTE_BY_ID, GARDEN_STYLE_BY_ID } from './palette.js';
 
 const MAX_INST = 900;
 const DUMMY = new THREE.Object3D();
@@ -179,7 +179,7 @@ export class IslandBuilder {
         roughness: 0.2,
       }),
       grass: new THREE.MeshStandardMaterial({
-        color: 0x569652,
+        color: 0xffffff,
         roughness: 0.92,
         metalness: 0.0,
       }),
@@ -249,7 +249,7 @@ export class IslandBuilder {
       lanternBulb: this._makeInst(new THREE.SphereGeometry(0.085, 8, 8), this.mats.lanternGlow, 200, false, false, false),
 
       // Gardens & Flora
-      gardenLawn: this._makeInst(new THREE.CylinderGeometry(R * 0.87, R * 0.89, 0.14, 6), this.mats.grass, 250, false, true, false),
+      gardenLawn: this._makeInst(new THREE.CylinderGeometry(R * 0.87, R * 0.89, 0.14, 6), this.mats.grass, 250, false, true, true),
       cypressTrunk: this._makeInst(new THREE.CylinderGeometry(0.045, 0.07, 0.45, 6), this.mats.wood, 350, true, true, false),
       cypressFoliage: this._makeInst(new THREE.ConeGeometry(0.24, 1.15, 7), this.mats.cypress, 500, true, true, true),
       shrub: this._makeInst(new THREE.DodecahedronGeometry(0.22, 1), this.mats.cypress, 600, true, true, true),
@@ -822,9 +822,12 @@ export class IslandBuilder {
   }
 
   _buildCourtyardGarden(q, r, x, z, key) {
-    this._push(this.inst.gardenLawn, key, x, FOUNDATION_TOP + 0.06, z);
+    const baseBlock = this.store.getBlock(q, r, 0);
+    const style = GARDEN_STYLE_BY_ID[baseBlock?.gardenStyle] || GARDEN_STYLE_BY_ID.cypress;
 
-    // 1–2 sculpted Mediterranean Cypress trees
+    this._push(this.inst.gardenLawn, key, x, FOUNDATION_TOP + 0.06, z, 0, 0, 0, 1, 1, 1, style.lawn);
+
+    // 1–2 sculpted trees in chosen garden flora theme
     const treeCount = hashCoord(q, r, 101) > 0.35 ? 2 : 1;
     for (let i = 0; i < treeCount; i++) {
       const ang = hashCoord(q, r, 110 + i) * Math.PI * 2;
@@ -832,22 +835,20 @@ export class IslandBuilder {
       const tx = x + Math.cos(ang) * dist;
       const tz = z + Math.sin(ang) * dist;
       const hScale = 0.85 + hashCoord(q, r, 120 + i) * 0.55;
-      const cypressCol = i === 0 ? '#2f5d3a' : '#3a6e44';
 
       this._push(this.inst.cypressTrunk, key, tx, FOUNDATION_TOP + 0.25, tz);
-      // Lower & upper layered foliage cones for organic silhouette
-      this._push(this.inst.cypressFoliage, key, tx, FOUNDATION_TOP + 0.36 + 0.52 * hScale, tz, 0, i * 0.9, 0, 1.0, hScale, 1.0, cypressCol);
-      this._push(this.inst.cypressFoliage, key, tx, FOUNDATION_TOP + 0.66 + 0.52 * hScale, tz, 0, i * 1.6, 0, 0.68, hScale * 0.72, 0.68, '#417a48');
+      this._push(this.inst.cypressFoliage, key, tx, FOUNDATION_TOP + 0.36 + 0.52 * hScale, tz, 0, i * 0.9, 0, 1.0, hScale, 1.0, style.treeA);
+      this._push(this.inst.cypressFoliage, key, tx, FOUNDATION_TOP + 0.66 + 0.52 * hScale, tz, 0, i * 1.6, 0, 0.68, hScale * 0.72, 0.68, style.treeB);
     }
 
-    // 3 flowering Mediterranean shrubs & bougainvillea blossoms
-    const blossomPalette = ['#e66886', '#f2b84b', '#fff0db', '#df5a78'];
+    // 3 flowering shrubs & blossoms
+    const blossomPalette = style.blossoms;
     for (let s = 0; s < 3; s++) {
       const ang = (s / 3) * Math.PI * 2 + hashCoord(q, r, 140 + s) * 0.9;
       const sx = x + Math.cos(ang) * 0.52;
       const sz = z + Math.sin(ang) * 0.52;
       const sc = 0.78 + hashCoord(q, r, 150 + s) * 0.45;
-      this._push(this.inst.shrub, key, sx, FOUNDATION_TOP + 0.20, sz, 0, ang, 0, sc, sc * 0.85, sc, '#4b8648');
+      this._push(this.inst.shrub, key, sx, FOUNDATION_TOP + 0.20, sz, 0, ang, 0, sc, sc * 0.85, sc, style.shrub);
       const bCol = blossomPalette[Math.floor(hashCoord(q, r, 160 + s) * blossomPalette.length)];
       this._push(this.inst.blossom, key, sx + Math.cos(ang) * 0.08, FOUNDATION_TOP + 0.33, sz + Math.sin(ang) * 0.08, 0, 0, 0, sc, sc, sc, bCol);
     }

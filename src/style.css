@@ -308,6 +308,158 @@ html, body {
   gap: 10px;
 }
 
+.palette-wrap.is-hidden,
+.erase-scope-wrap.is-hidden {
+  display: none;
+}
+
+.erase-scope-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scope-kicker {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: rgba(255, 210, 206, 0.78);
+}
+
+.scope-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  background: rgba(8, 20, 30, 0.42);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 246, 230, 0.14);
+}
+
+.ios-glass-thumb-scope {
+  top: 2px;
+  bottom: 2px;
+  background: linear-gradient(180deg, rgba(235, 112, 102, 0.56) 0%, rgba(194, 72, 62, 0.34) 100%);
+}
+
+.scope-btn {
+  position: relative;
+  z-index: 1;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+.scope-btn.active {
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(10, 14, 20, 0.38);
+}
+
+.help-q {
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.guide-popover {
+  position: fixed;
+  top: 62px;
+  right: 22px;
+  z-index: 48;
+  width: min(312px, calc(100vw - 24px));
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(14, 30, 44, 0.86);
+  border: 1px solid rgba(255, 246, 230, 0.24);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 14px 36px rgba(4, 12, 22, 0.45);
+  color: var(--ink);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px) scale(0.98);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+  pointer-events: none;
+}
+
+.guide-popover.open {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.guide-kicker {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  color: #f3b17a;
+}
+
+.guide-close {
+  appearance: none;
+  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.guide-lead {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: rgba(253, 249, 242, 0.86);
+  margin-bottom: 10px;
+}
+
+.guide-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.guide-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 246, 230, 0.1);
+}
+
+.guide-list strong {
+  color: #7ee8df;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.guide-list span {
+  color: rgba(253, 249, 242, 0.82);
+  text-align: right;
+}
+
 .palette-wrap {
   display: flex;
   align-items: center;
@@ -806,6 +958,20 @@ html, body {
   .dock-primary {
     justify-content: space-between;
     gap: 6px;
+  }
+
+  .guide-popover {
+    top: 90px;
+    right: 12px;
+  }
+
+  .scope-kicker {
+    display: none;
+  }
+
+  .scope-btn {
+    font-size: 10px;
+    padding: 5px 9px;
   }
 
   .swatch-group {

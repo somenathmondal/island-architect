@@ -50,3 +50,52 @@ export const PALETTE = [
 ];
 
 export const PALETTE_BY_ID = Object.fromEntries(PALETTE.map((p, i) => [p.id, { ...p, index: i }]));
+
+export const GARDEN_STYLES = [
+  {
+    id: 'cypress',
+    name: 'Cypress',
+    hex: '#4e8f4b',
+    accentHex: '#e66886',
+    lawn: '#569652',
+    treeA: '#2f5d3a',
+    treeB: '#417a48',
+    shrub: '#4b8648',
+    blossoms: ['#e66886', '#f2b84b', '#fff0db'],
+  },
+  {
+    id: 'sakura',
+    name: 'Sakura',
+    hex: '#e07a9a',
+    accentHex: '#ffd1e0',
+    lawn: '#6b9a63',
+    treeA: '#cf6c8d',
+    treeB: '#f0a6be',
+    shrub: '#5d8e5c',
+    blossoms: ['#ffc2d4', '#ffe3ec', '#f78fb3'],
+  },
+  {
+    id: 'autumn',
+    name: 'Autumn',
+    hex: '#cf6330',
+    accentHex: '#f2b646',
+    lawn: '#897a40',
+    treeA: '#b84927',
+    treeB: '#e38336',
+    shrub: '#976632',
+    blossoms: ['#e86b35', '#f2b646', '#c43e2d'],
+  },
+  {
+    id: 'sunlit',
+    name: 'Mimosa',
+    hex: '#e6b849',
+    accentHex: '#fff3ba',
+    lawn: '#6e9f4b',
+    treeA: '#437940',
+    treeB: '#85ab48',
+    shrub: '#5e9045',
+    blossoms: ['#ffd659', '#ffe88a', '#fff5cc'],
+  },
+];
+
+export const GARDEN_STYLE_BY_ID = Object.fromEntries(GARDEN_STYLES.map((g, i) => [g.id, { ...g, index: i }]));

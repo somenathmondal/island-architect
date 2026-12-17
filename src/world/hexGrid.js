@@ -1,4 +1,4 @@
-import { PALETTE, PALETTE_BY_ID } from './palette.js';
+import { PALETTE, PALETTE_BY_ID, GARDEN_STYLES, GARDEN_STYLE_BY_ID } from './palette.js';
 
 export const HEX_RADIUS = 1.02;
 export const HEX_APOTHEM = HEX_RADIUS * Math.sqrt(3) * 0.5;
@@ -143,7 +143,10 @@ export class IslandStore {
     const arr = [];
     for (const b of this.blocks.values()) {
       const entry = { q: b.q, r: b.r, y: b.y, color: b.color };
-      if (b.garden) entry.garden = true;
+      if (b.garden) {
+        entry.garden = true;
+        if (b.gardenStyle) entry.gardenStyle = b.gardenStyle;
+      }
       arr.push(entry);
     }
     return arr;
@@ -232,6 +235,20 @@ export class IslandStore {
     return removed;
   }
 
+  removeColumn(q, r) {
+    const colH = this.getColumnHeight(q, r);
+    if (colH === 0) return [];
+    this.pushHistory();
+    const removed = [];
+    for (let lv = 0; lv < colH; lv++) {
+      const b = this.getBlock(q, r, lv);
+      if (b) removed.push(b);
+      this.blocks.delete(blockKey(q, r, lv));
+    }
+    this.emit({ type: 'remove', block: removed[0], removedCount: removed.length });
+    return removed;
+  }
+
   paintBlock(q, r, y, colorId) {
     const key = blockKey(q, r, y);
     const existing = this.blocks.get(key);
@@ -246,10 +263,11 @@ export class IslandStore {
     return updated;
   }
 
-  toggleGarden(q, r, colorId = 'terracotta') {
+  toggleGarden(q, r, gardenStyle = 'cypress', colorId = 'terracotta') {
     if (!isValidCell(q, r)) return { status: 'invalid' };
     if (this.hasBlock(q, r, 1)) return { status: 'blocked' };
 
+    const validStyle = GARDEN_STYLE_BY_ID[gardenStyle] ? gardenStyle : 'cypress';
     const key = blockKey(q, r, 0);
     const existing = this.blocks.get(key);
     this.pushHistory();
@@ -261,14 +279,28 @@ export class IslandStore {
         y: 0,
         color: PALETTE_BY_ID[colorId] ? colorId : 'terracotta',
         garden: true,
+        gardenStyle: validStyle,
       };
       this.blocks.set(key, block);
       this.emit({ type: 'garden', block, created: true });
       return { status: 'planted', block };
     }
 
+    // If already a garden with a different flora style, switch its style instead of clearing!
+    if (existing.garden && (existing.gardenStyle || 'cypress') !== validStyle) {
+      const updated = { ...existing, gardenStyle: validStyle };
+      this.blocks.set(key, updated);
+      this.emit({ type: 'garden', block: updated, created: false });
+      return { status: 'planted', block: updated };
+    }
+
     const updated = { ...existing, garden: !existing.garden };
-    if (!updated.garden) delete updated.garden;
+    if (updated.garden) {
+      updated.gardenStyle = validStyle;
+    } else {
+      delete updated.garden;
+      delete updated.gardenStyle;
+    }
     this.blocks.set(key, updated);
     this.emit({ type: 'garden', block: updated, created: false });
     return { status: updated.garden ? 'planted' : 'cleared', block: updated };
@@ -306,7 +338,12 @@ export class IslandStore {
         y: item.y,
         color,
       };
-      if (item.y === 0 && item.garden) entry.garden = true;
+      if (item.y === 0 && item.garden) {
+        entry.garden = true;
+        if (item.gardenStyle && GARDEN_STYLE_BY_ID[item.gardenStyle]) {
+          entry.gardenStyle = item.gardenStyle;
+        }
+      }
       this.blocks.set(blockKey(item.q, item.r, item.y), entry);
     }
     // Enforce no floating gaps
